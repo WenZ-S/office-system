@@ -485,10 +485,10 @@ INSERT INTO org_employee (id, employee_no, real_name, mobile, email, dept_id, po
 (4, 'E2026004', '王研发', '13800000004', 'dev@example.com', 4, 4, '2026-01-07', 'ACTIVE');
 
 INSERT INTO sys_user (id, employee_id, username, password_hash, status) VALUES
-(1, 1, 'admin', '$2b$12$example_admin_hash', 'ACTIVE'),
-(2, 2, 'hr', '$2b$12$example_hr_hash', 'ACTIVE'),
-(3, 3, 'finance', '$2b$12$example_finance_hash', 'ACTIVE'),
-(4, 4, 'dev', '$2b$12$example_dev_hash', 'ACTIVE');
+(1, 1, 'admin', '123456', 'ACTIVE'),
+(2, 2, 'hr', '123456', 'ACTIVE'),
+(3, 3, 'finance', '123456', 'ACTIVE'),
+(4, 4, 'dev', '123456', 'ACTIVE');
 
 INSERT INTO sys_role (id, role_name, role_code, data_scope, status) VALUES
 (1, '系统管理员', 'ADMIN', 'ALL', 'ACTIVE'),
