@@ -11,6 +11,14 @@ export function getAssetsApi(params = {}) {
   return request(`/api/assets?${query.toString()}`)
 }
 
+export function getMyAssetsApi(params = {}) {
+  const query = new URLSearchParams()
+  query.set('page', params.page || 1)
+  query.set('pageSize', params.pageSize || 50)
+  if (params.status) query.set('status', params.status)
+  return request(`/api/assets/my?${query.toString()}`)
+}
+
 export function getAssetDetailApi(id) {
   return request(`/api/assets/${id}`)
 }

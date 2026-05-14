@@ -43,7 +43,7 @@ def list_approval_types_api(
     status_value: str | None = Query(default=None, alias="status"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=10, alias="pageSize", ge=1, le=100),
-    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
+    _: SysUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ApprovalTypeListResponse:
     return get_approval_types(db, keyword, status_value, page, page_size)
@@ -71,7 +71,7 @@ def update_approval_type_api(
 @router.delete("/api/approval/types/{type_id}", response_model=SuccessResponse)
 def delete_approval_type_api(
     type_id: int,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> SuccessResponse:
     delete_approval_type(db, type_id)

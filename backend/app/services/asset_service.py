@@ -64,6 +64,16 @@ def get_assets(db: Session, keyword: str | None, asset_type: str | None, status_
     return AssetListResponse(assetList=[_asset_response(row) for row in rows], total=total)
 
 
+def get_my_assets(db: Session, employee_id: int, status_value: str | None, page: int, page_size: int) -> AssetListResponse:
+    conditions = [AssetInfo.deleted == 0, AssetInfo.responsible_employee_id == employee_id]
+    if status_value:
+        conditions.append(AssetInfo.status == status_value)
+
+    total = db.scalar(select(func.count()).select_from(AssetInfo).where(*conditions)) or 0
+    rows = db.scalars(select(AssetInfo).where(*conditions).order_by(AssetInfo.id.desc()).offset((page - 1) * page_size).limit(page_size)).all()
+    return AssetListResponse(assetList=[_asset_response(row) for row in rows], total=total)
+
+
 def get_asset_detail(db: Session, asset_id: int) -> AssetDetailResponse:
     asset = db.get(AssetInfo, asset_id)
     if not asset or asset.deleted != 0:

@@ -516,7 +516,8 @@ INSERT INTO sys_menu (id, parent_id, menu_name, menu_code, menu_type, path, comp
 (16, 0, '报表统计', 'report:view', 'MENU', '/reports', 'report/index'),
 (17, 0, '系统配置', 'system:config', 'MENU', '/system/configs', 'system/config/index'),
 (18, 0, '操作日志', 'system:operation-log', 'MENU', '/system/logs/operations', 'system/operation-log/index'),
-(19, 0, '登录日志', 'system:login-log', 'MENU', '/system/logs/logins', 'system/login-log/index');
+(19, 0, '登录日志', 'system:login-log', 'MENU', '/system/logs/logins', 'system/login-log/index'),
+(20, 0, '我的资产', 'asset:mine', 'MENU', '/assets/my', 'asset/my');
 
 INSERT INTO sys_user_role (user_id, role_id) VALUES
 (1, 1),
@@ -530,77 +531,123 @@ SELECT 1, id FROM sys_menu;
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES
 (2, 1), (2, 2), (2, 3), (2, 6), (2, 7), (2, 8), (2, 9), (2, 10), (2, 11), (2, 12), (2, 13), (2, 14), (2, 15), (2, 16),
 (3, 1), (3, 5), (3, 6), (3, 7), (3, 9), (3, 11), (3, 13), (3, 16),
-(4, 1), (4, 5), (4, 7), (4, 9), (4, 11), (4, 13);
+(4, 1), (4, 5), (4, 7), (4, 9), (4, 11), (4, 13), (4, 20);
 
 INSERT INTO approval_type (id, type_name, type_code, form_schema, flow_config, status) VALUES
 (1, '请假申请', 'LEAVE', JSON_OBJECT('fields', JSON_ARRAY('startTime', 'endTime', 'reason')), JSON_OBJECT('approvers', JSON_ARRAY(2)), 'ACTIVE'),
 (2, '报销申请', 'REIMBURSEMENT', JSON_OBJECT('fields', JSON_ARRAY('amount', 'reason')), JSON_OBJECT('approvers', JSON_ARRAY(3)), 'ACTIVE');
 
 INSERT INTO approval_instance (id, instance_no, type_id, applicant_id, title, form_data, status, submitted_at) VALUES
-(1, 'AP202605130001', 1, 4, '王研发请假申请', JSON_OBJECT('startTime', '2026-05-14 09:00:00', 'endTime', '2026-05-14 18:00:00', 'reason', '个人事务'), 'PROCESSING', NOW());
+(1, 'AP202605130001', 1, 4, '王研发请假申请', JSON_OBJECT('startTime', '2026-05-14 09:00:00', 'endTime', '2026-05-14 18:00:00', 'reason', '个人事务'), 'PROCESSING', NOW()),
+(2, 'AP202605130002', 2, 4, '王研发差旅报销', JSON_OBJECT('amount', 860.5, 'reason', '客户现场支持交通住宿'), 'APPROVED', '2026-05-12 09:20:00'),
+(3, 'AP202605130003', 1, 2, '张人事调休申请', JSON_OBJECT('startTime', '2026-05-15 14:00:00', 'endTime', '2026-05-15 18:00:00', 'reason', '加班调休'), 'REJECTED', '2026-05-12 10:10:00');
 
 INSERT INTO approval_task (id, instance_id, node_name, approver_id, status) VALUES
-(1, 1, '部门审批', 2, 'PENDING');
+(1, 1, '部门审批', 2, 'PENDING'),
+(2, 2, '财务审批', 3, 'APPROVED'),
+(3, 3, '总经理审批', 1, 'REJECTED');
 
 INSERT INTO approval_record (instance_id, task_id, operator_id, action, comment, operated_at) VALUES
-(1, NULL, 4, 'SUBMIT', '提交请假申请', NOW());
+(1, NULL, 4, 'SUBMIT', '提交请假申请', NOW()),
+(2, NULL, 4, 'SUBMIT', '提交报销申请', '2026-05-12 09:20:00'),
+(2, 2, 3, 'APPROVE', '票据齐全，同意报销', '2026-05-12 15:30:00'),
+(3, NULL, 2, 'SUBMIT', '提交调休申请', '2026-05-12 10:10:00'),
+(3, 3, 1, 'REJECT', '当日有重要会议，暂不批准', '2026-05-12 16:10:00');
 
 INSERT INTO attendance_rule (id, rule_name, work_days, work_start_time, work_end_time, dept_scope, status) VALUES
 (1, '默认考勤规则', '1,2,3,4,5', '09:00:00', '18:00:00', JSON_ARRAY(1, 2, 3, 4), 'ACTIVE');
 
 INSERT INTO attendance_clock_record (employee_id, clock_date, clock_time, clock_type) VALUES
 (4, '2026-05-13', '2026-05-13 08:55:00', 'ON_DUTY'),
-(4, '2026-05-13', '2026-05-13 18:05:00', 'OFF_DUTY');
+(4, '2026-05-13', '2026-05-13 18:05:00', 'OFF_DUTY'),
+(2, '2026-05-13', '2026-05-13 09:18:00', 'ON_DUTY'),
+(2, '2026-05-13', '2026-05-13 18:12:00', 'OFF_DUTY'),
+(3, '2026-05-13', '2026-05-13 08:50:00', 'ON_DUTY'),
+(3, '2026-05-13', '2026-05-13 17:35:00', 'OFF_DUTY');
 
 INSERT INTO attendance_daily (employee_id, dept_id, attendance_date, on_duty_time, off_duty_time, status) VALUES
-(4, 4, '2026-05-13', '2026-05-13 08:55:00', '2026-05-13 18:05:00', 'NORMAL');
+(4, 4, '2026-05-13', '2026-05-13 08:55:00', '2026-05-13 18:05:00', 'NORMAL'),
+(2, 2, '2026-05-13', '2026-05-13 09:18:00', '2026-05-13 18:12:00', 'LATE'),
+(3, 3, '2026-05-13', '2026-05-13 08:50:00', '2026-05-13 17:35:00', 'EARLY_LEAVE'),
+(4, 4, '2026-05-12', '2026-05-12 08:58:00', '2026-05-12 18:02:00', 'NORMAL');
 
 INSERT INTO notice_announcement (id, title, notice_type, content, status, publish_at, created_by) VALUES
-(1, '五一节后办公通知', '公司通知', '请各部门按要求完成本周工作计划。', 'PUBLISHED', NOW(), 2);
+(1, '五一节后办公通知', '公司通知', '请各部门按要求完成本周工作计划。', 'PUBLISHED', NOW(), 2),
+(2, '技术部周会安排', '部门通知', '技术部本周五下午进行项目复盘，请相关同事准时参加。', 'PUBLISHED', '2026-05-13 09:00:00', 2),
+(3, '端午福利发放说明', '公司通知', '端午福利发放方案待确认后发布。', 'DRAFT', NULL, 2);
 
 INSERT INTO notice_scope (notice_id, scope_type, scope_id) VALUES
-(1, 'ALL', NULL);
+(1, 'ALL', NULL),
+(2, 'DEPT', 4),
+(3, 'ALL', NULL);
 
 INSERT INTO notice_read_record (notice_id, employee_id, read_at, confirmed_at) VALUES
-(1, 4, NOW(), NOW());
+(1, 4, NOW(), NOW()),
+(1, 2, NOW(), NULL),
+(2, 4, NOW(), NOW());
 
 INSERT INTO meeting_room (id, room_name, room_code, location, capacity, equipment, status) VALUES
 (1, '第一会议室', 'MR001', '3楼东侧', 12, '投影仪;白板', 'ACTIVE'),
 (2, '第二会议室', 'MR002', '3楼西侧', 8, '电视;视频设备', 'ACTIVE');
 
 INSERT INTO meeting_booking (id, room_id, organizer_id, subject, start_time, end_time, status) VALUES
-(1, 1, 4, '技术方案评审', '2026-05-14 10:00:00', '2026-05-14 11:00:00', 'BOOKED');
+(1, 1, 4, '技术方案评审', '2026-05-14 10:00:00', '2026-05-14 11:00:00', 'BOOKED'),
+(2, 2, 2, '行政制度宣导', '2026-05-14 14:00:00', '2026-05-14 15:00:00', 'BOOKED'),
+(3, 1, 3, '预算沟通会', '2026-05-15 09:30:00', '2026-05-15 10:30:00', 'CANCELLED');
 
 INSERT INTO meeting_participant (booking_id, employee_id) VALUES
 (1, 2),
-(1, 4);
+(1, 4),
+(2, 1),
+(2, 2),
+(2, 4),
+(3, 1),
+(3, 3);
 
 INSERT INTO file_folder (id, parent_id, folder_name, owner_id, status) VALUES
 (1, 0, '公司制度', 2, 'ACTIVE'),
 (2, 0, '项目资料', 4, 'ACTIVE');
 
 INSERT INTO file_info (id, folder_id, file_name, file_size, storage_path, owner_id, status) VALUES
-(1, 1, '员工手册.pdf', 102400, '/uploads/docs/employee-handbook.pdf', 2, 'ACTIVE');
+(1, 1, '员工手册.pdf', 102400, '/uploads/docs/employee-handbook.pdf', 2, 'ACTIVE'),
+(2, 2, '办公系统接口说明.docx', 204800, '/uploads/project/api-design.docx', 4, 'ACTIVE'),
+(3, 2, '会议纪要-技术方案评审.md', 16384, '/uploads/project/meeting-review.md', 4, 'ACTIVE');
 
 INSERT INTO file_version (file_id, version_no, storage_path, uploaded_by, uploaded_at) VALUES
-(1, 1, '/uploads/docs/employee-handbook-v1.pdf', 2, NOW());
+(1, 1, '/uploads/docs/employee-handbook-v1.pdf', 2, NOW()),
+(2, 1, '/uploads/project/api-design-v1.docx', 4, NOW()),
+(3, 1, '/uploads/project/meeting-review-v1.md', 4, NOW());
 
 INSERT INTO file_permission (target_type, target_id, subject_type, subject_id, permission_type) VALUES
 ('FOLDER', 1, 'DEPT', 1, 'READ'),
-('FILE', 1, 'ROLE', 4, 'READ');
+('FILE', 1, 'ROLE', 4, 'READ'),
+('FOLDER', 2, 'DEPT', 4, 'READ'),
+('FILE', 2, 'ROLE', 1, 'WRITE'),
+('FILE', 3, 'ROLE', 4, 'READ');
 
 INSERT INTO asset_info (id, asset_no, asset_name, asset_type, status, responsible_employee_id, dept_id) VALUES
 (1, 'AS2026001', 'ThinkPad 笔记本', '电脑', 'IN_USE', 4, 4),
-(2, 'AS2026002', '会议室投影仪', '办公设备', 'IDLE', NULL, 2);
+(2, 'AS2026002', '会议室投影仪', '办公设备', 'IDLE', NULL, 2),
+(3, 'AS2026003', 'Dell 显示器', '电脑配件', 'IN_USE', 4, 4),
+(4, 'AS2026004', '财务凭证打印机', '办公设备', 'IN_USE', 3, 3),
+(5, 'AS2026005', '备用 MacBook', '电脑', 'REPAIRING', 2, 2),
+(6, 'AS2026006', '旧款扫描仪', '办公设备', 'SCRAPPED', NULL, 2);
 
 INSERT INTO asset_operation_record (asset_id, operation_type, before_status, after_status, employee_id, operated_by, operated_at) VALUES
-(1, 'ALLOCATE', 'IDLE', 'IN_USE', 4, 2, NOW());
+(1, 'ALLOCATE', 'IDLE', 'IN_USE', 4, 2, NOW()),
+(3, 'ALLOCATE', 'IDLE', 'IN_USE', 4, 2, '2026-05-10 10:00:00'),
+(4, 'ALLOCATE', 'IDLE', 'IN_USE', 3, 2, '2026-05-10 11:00:00'),
+(5, 'REPAIR', 'IN_USE', 'REPAIRING', 2, 2, '2026-05-12 16:00:00'),
+(6, 'SCRAP', 'IDLE', 'SCRAPPED', NULL, 2, '2026-05-11 09:30:00');
 
 INSERT INTO asset_check (id, check_no, check_name, dept_id, status) VALUES
-(1, 'CK202605001', '5月办公资产盘点', 4, 'PROCESSING');
+(1, 'CK202605001', '5月办公资产盘点', 4, 'PROCESSING'),
+(2, 'CK202605002', '财务部打印设备盘点', 3, 'COMPLETED');
 
 INSERT INTO asset_check_detail (check_id, asset_id, actual_status, result, checked_by) VALUES
-(1, 1, 'IN_USE', 'NORMAL', 2);
+(1, 1, 'IN_USE', 'NORMAL', 2),
+(1, 3, 'IN_USE', 'NORMAL', 2),
+(2, 4, 'IN_USE', 'NORMAL', 2);
 
 INSERT INTO sys_dict_type (id, dict_name, dict_code, status) VALUES
 (1, '通用状态', 'common_status', 'ACTIVE'),
@@ -623,8 +670,14 @@ INSERT INTO sys_operation_log (user_id, employee_id, module_name, operation_type
 (1, 1, '系统初始化', 'INIT', NOW());
 
 INSERT INTO sys_login_log (username, user_id, login_result, logged_at) VALUES
-('admin', 1, 'SUCCESS', NOW());
+('admin', 1, 'SUCCESS', NOW()),
+('hr', 2, 'SUCCESS', '2026-05-13 09:05:00'),
+('finance', 3, 'SUCCESS', '2026-05-13 09:10:00'),
+('unknown', NULL, 'FAIL', '2026-05-13 09:12:00');
 
 INSERT INTO sys_todo (employee_id, title, biz_type, biz_id, priority, status) VALUES
 (2, '待审批：王研发请假申请', 'APPROVAL', 1, 'NORMAL', 'PENDING'),
-(4, '请确认公司公告', 'NOTICE', 1, 'LOW', 'DONE');
+(3, '待审批：王研发差旅报销', 'APPROVAL', 2, 'HIGH', 'DONE'),
+(4, '请确认公司公告', 'NOTICE', 1, 'LOW', 'DONE'),
+(4, '查看技术部周会安排', 'NOTICE', 2, 'NORMAL', 'PENDING'),
+(2, '处理备用 MacBook 维修进度', 'ASSET', 5, 'NORMAL', 'PENDING');
