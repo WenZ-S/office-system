@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.deps import get_current_user
+from app.deps import get_current_user, require_roles
 from app.models.entities import SysUser
 from app.schemas.approval import (
     ApprovalActionRequest,
@@ -24,6 +24,7 @@ from app.services.approval_service import (
     create_approval_type,
     delete_approval_type,
     get_approval_detail,
+    get_approval_todos,
     get_approval_types,
     get_approvals,
     reject_approval,
@@ -42,7 +43,7 @@ def list_approval_types_api(
     status_value: str | None = Query(default=None, alias="status"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=10, alias="pageSize", ge=1, le=100),
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> ApprovalTypeListResponse:
     return get_approval_types(db, keyword, status_value, page, page_size)
@@ -51,7 +52,7 @@ def list_approval_types_api(
 @router.post("/api/approval/types", response_model=ApprovalTypeResponse)
 def create_approval_type_api(
     payload: ApprovalTypeCreate,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> ApprovalTypeResponse:
     return create_approval_type(db, payload)
@@ -61,7 +62,7 @@ def create_approval_type_api(
 def update_approval_type_api(
     type_id: int,
     payload: ApprovalTypeUpdate,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> ApprovalTypeResponse:
     return update_approval_type(db, type_id, payload)
@@ -95,10 +96,36 @@ def list_approvals_api(
     end_date: date | None = Query(default=None, alias="endDate"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=10, alias="pageSize", ge=1, le=100),
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN", "FINANCE")),
     db: Session = Depends(get_db),
 ) -> ApprovalListResponse:
     return get_approvals(db, type_id, status_value, applicant_id, start_date, end_date, page, page_size)
+
+
+@router.get("/api/approvals/my", response_model=ApprovalListResponse)
+def my_approvals_api(
+    type_id: int | None = Query(default=None, alias="typeId"),
+    status_value: str | None = Query(default=None, alias="status"),
+    start_date: date | None = Query(default=None, alias="startDate"),
+    end_date: date | None = Query(default=None, alias="endDate"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=10, alias="pageSize", ge=1, le=100),
+    current_user: SysUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ApprovalListResponse:
+    return get_approvals(db, type_id, status_value, current_user.employee_id, start_date, end_date, page, page_size)
+
+
+@router.get("/api/approvals/todo", response_model=ApprovalListResponse)
+def todo_approvals_api(
+    type_id: int | None = Query(default=None, alias="typeId"),
+    status_value: str | None = Query(default=None, alias="status"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=10, alias="pageSize", ge=1, le=100),
+    current_user: SysUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ApprovalListResponse:
+    return get_approval_todos(db, current_user.employee_id, type_id, status_value, page, page_size)
 
 
 @router.get("/api/approvals/{approval_id}", response_model=ApprovalDetailResponse)

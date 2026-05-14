@@ -235,6 +235,38 @@ def get_approvals(
     return ApprovalListResponse(approvalList=[_approval_response(row) for row in rows], total=total)
 
 
+def get_approval_todos(
+    db: Session,
+    approver_id: int,
+    type_id: int | None,
+    status_value: str | None,
+    page: int,
+    page_size: int,
+) -> ApprovalListResponse:
+    conditions = [
+        ApprovalInstance.deleted == 0,
+        ApprovalTask.approver_id == approver_id,
+        ApprovalTask.status == "PENDING",
+    ]
+    if type_id:
+        conditions.append(ApprovalInstance.type_id == type_id)
+    if status_value:
+        conditions.append(ApprovalInstance.status == status_value)
+
+    base_stmt = (
+        select(ApprovalInstance)
+        .join(ApprovalTask, ApprovalTask.instance_id == ApprovalInstance.id)
+        .where(*conditions)
+    )
+    total = db.scalar(select(func.count()).select_from(base_stmt.subquery())) or 0
+    rows = db.scalars(
+        base_stmt.order_by(ApprovalInstance.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    return ApprovalListResponse(approvalList=[_approval_response(row) for row in rows], total=total)
+
+
 def get_approval_detail(db: Session, approval_id: int) -> ApprovalDetailResponse:
     approval = db.get(ApprovalInstance, approval_id)
     if not approval or approval.deleted != 0:

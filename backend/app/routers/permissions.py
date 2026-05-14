@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.deps import get_current_user
+from app.deps import require_roles
 from app.models.entities import SysUser
 from app.schemas.common import SuccessResponse
 from app.schemas.permission import (
@@ -42,7 +42,7 @@ def list_users_api(
     status_value: str | None = Query(default=None, alias="status"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=10, alias="pageSize", ge=1, le=100),
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN")),
     db: Session = Depends(get_db),
 ) -> UserListResponse:
     return get_users(db, keyword, status_value, page, page_size)
@@ -51,7 +51,7 @@ def list_users_api(
 @router.post("/api/users", response_model=UserResponse)
 def create_user_api(
     payload: UserCreate,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN")),
     db: Session = Depends(get_db),
 ) -> UserResponse:
     return create_user(db, payload)
@@ -61,7 +61,7 @@ def create_user_api(
 def update_user_api(
     user_id: int,
     payload: UserUpdate,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN")),
     db: Session = Depends(get_db),
 ) -> UserResponse:
     return update_user(db, user_id, payload)
@@ -71,7 +71,7 @@ def update_user_api(
 def reset_password_api(
     user_id: int,
     payload: UserPasswordReset,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN")),
     db: Session = Depends(get_db),
 ) -> SuccessResponse:
     reset_user_password(db, user_id, payload.password)
@@ -82,7 +82,7 @@ def reset_password_api(
 def assign_user_roles_api(
     user_id: int,
     payload: UserRoleAssign,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN")),
     db: Session = Depends(get_db),
 ) -> SuccessResponse:
     assign_user_roles(db, user_id, payload.role_ids)
@@ -95,7 +95,7 @@ def list_roles_api(
     status_value: str | None = Query(default=None, alias="status"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=10, alias="pageSize", ge=1, le=100),
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN")),
     db: Session = Depends(get_db),
 ) -> RoleListResponse:
     return get_roles(db, keyword, status_value, page, page_size)
@@ -104,7 +104,7 @@ def list_roles_api(
 @router.post("/api/roles", response_model=RoleResponse)
 def create_role_api(
     payload: RoleCreate,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN")),
     db: Session = Depends(get_db),
 ) -> RoleResponse:
     return create_role(db, payload)
@@ -114,7 +114,7 @@ def create_role_api(
 def update_role_api(
     role_id: int,
     payload: RoleUpdate,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN")),
     db: Session = Depends(get_db),
 ) -> RoleResponse:
     return update_role(db, role_id, payload)
@@ -123,7 +123,7 @@ def update_role_api(
 @router.delete("/api/roles/{role_id}", response_model=SuccessResponse)
 def delete_role_api(
     role_id: int,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN")),
     db: Session = Depends(get_db),
 ) -> SuccessResponse:
     delete_role(db, role_id)
@@ -132,7 +132,7 @@ def delete_role_api(
 
 @router.get("/api/menus/tree", response_model=MenuTreeResponse)
 def menu_tree_api(
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN")),
     db: Session = Depends(get_db),
 ) -> MenuTreeResponse:
     return get_menu_tree(db)
@@ -142,7 +142,7 @@ def menu_tree_api(
 def assign_role_menus_api(
     role_id: int,
     payload: RoleMenuAssign,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN")),
     db: Session = Depends(get_db),
 ) -> SuccessResponse:
     assign_role_menus(db, role_id, payload.menu_ids)

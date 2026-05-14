@@ -3,7 +3,7 @@ from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.deps import get_current_user
+from app.deps import require_roles
 from app.models.entities import SysUser
 from app.schemas.common import SuccessResponse
 from app.schemas.employee import (
@@ -35,7 +35,7 @@ def list_employees_api(
     status_value: str | None = Query(default=None, alias="status"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=10, alias="pageSize", ge=1, le=100),
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> EmployeeListResponse:
     return get_employees(db, keyword, dept_id, status_value, page, page_size)
@@ -46,7 +46,7 @@ def export_employees_api(
     keyword: str | None = None,
     dept_id: int | None = Query(default=None, alias="deptId"),
     status_value: str | None = Query(default=None, alias="status"),
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> Response:
     content = export_employees(db, keyword, dept_id, status_value)
@@ -60,7 +60,7 @@ def export_employees_api(
 @router.get("/{employee_id}", response_model=EmployeeDetailResponse)
 def employee_detail_api(
     employee_id: int,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> EmployeeDetailResponse:
     return EmployeeDetailResponse(employee=get_employee_detail(db, employee_id))
@@ -69,7 +69,7 @@ def employee_detail_api(
 @router.post("", response_model=EmployeeResponse)
 def create_employee_api(
     payload: EmployeeCreate,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> EmployeeResponse:
     return create_employee(db, payload)
@@ -79,7 +79,7 @@ def create_employee_api(
 def update_employee_api(
     employee_id: int,
     payload: EmployeeUpdate,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> EmployeeResponse:
     return update_employee(db, employee_id, payload)
@@ -89,7 +89,7 @@ def update_employee_api(
 def resign_employee_api(
     employee_id: int,
     payload: EmployeeResignRequest,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> SuccessResponse:
     resign_employee(db, employee_id, payload.leave_date)
@@ -99,7 +99,7 @@ def resign_employee_api(
 @router.post("/import", response_model=EmployeeImportResponse)
 async def import_employees_api(
     file: UploadFile,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> EmployeeImportResponse:
     return await import_employees(db, file)

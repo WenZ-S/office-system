@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.deps import get_current_user
+from app.deps import get_current_user, require_roles
 from app.models.entities import SysUser
 from app.schemas.common import SuccessResponse
 from app.schemas.notice import NoticeCreate, NoticeDetailResponse, NoticeListResponse, NoticeResponse, NoticeUpdate
@@ -36,7 +36,7 @@ def notice_detail_api(
 @router.post("", response_model=NoticeResponse)
 def create_notice_api(
     payload: NoticeCreate,
-    current_user: SysUser = Depends(get_current_user),
+    current_user: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> NoticeResponse:
     return create_notice(db, payload, current_user.employee_id)
@@ -46,7 +46,7 @@ def create_notice_api(
 def update_notice_api(
     notice_id: int,
     payload: NoticeUpdate,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> NoticeResponse:
     return update_notice(db, notice_id, payload)
@@ -55,7 +55,7 @@ def update_notice_api(
 @router.delete("/{notice_id}", response_model=SuccessResponse)
 def delete_notice_api(
     notice_id: int,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> SuccessResponse:
     delete_notice(db, notice_id)

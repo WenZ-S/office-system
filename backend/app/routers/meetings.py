@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.deps import get_current_user
+from app.deps import get_current_user, require_roles
 from app.models.entities import SysUser
 from app.schemas.common import SuccessResponse
 from app.schemas.meeting import (
@@ -37,7 +37,7 @@ def list_rooms_api(
 @router.post("/rooms", response_model=MeetingRoomResponse)
 def create_room_api(
     payload: MeetingRoomCreate,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> MeetingRoomResponse:
     return create_room(db, payload)
@@ -47,7 +47,7 @@ def create_room_api(
 def update_room_api(
     room_id: int,
     payload: MeetingRoomUpdate,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> MeetingRoomResponse:
     return update_room(db, room_id, payload)
@@ -56,7 +56,7 @@ def update_room_api(
 @router.delete("/rooms/{room_id}", response_model=SuccessResponse)
 def delete_room_api(
     room_id: int,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> SuccessResponse:
     delete_room(db, room_id)

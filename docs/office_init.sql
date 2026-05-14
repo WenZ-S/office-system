@@ -79,6 +79,7 @@ CREATE TABLE org_employee (
   dept_id BIGINT NOT NULL,
   position_id BIGINT NOT NULL,
   entry_date DATE NOT NULL,
+  leave_date DATE NULL,
   employee_status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -498,15 +499,24 @@ INSERT INTO sys_role (id, role_name, role_code, data_scope, status) VALUES
 
 INSERT INTO sys_menu (id, parent_id, menu_name, menu_code, menu_type, path, component) VALUES
 (1, 0, '工作台', 'dashboard', 'MENU', '/dashboard', 'dashboard/index'),
-(2, 0, '组织管理', 'organization', 'DIR', '/organization', NULL),
-(3, 2, '员工管理', 'employee:list', 'MENU', '/organization/employees', 'organization/employee/index'),
-(4, 0, '审批管理', 'approval', 'MENU', '/approvals', 'approval/index'),
-(5, 0, '考勤管理', 'attendance', 'MENU', '/attendance', 'attendance/index'),
-(6, 0, '公告管理', 'notice', 'MENU', '/notices', 'notice/index'),
-(7, 0, '会议室管理', 'meeting', 'MENU', '/meetings', 'meeting/index'),
-(8, 0, '文件管理', 'file', 'MENU', '/files', 'file/index'),
-(9, 0, '资产管理', 'asset', 'MENU', '/assets', 'asset/index'),
-(10, 0, '系统管理', 'system', 'DIR', '/system', NULL);
+(2, 0, '组织管理', 'organization', 'MENU', '/organization', 'organization/index'),
+(3, 0, '员工管理', 'employee:list', 'MENU', '/organization/employees', 'organization/employee/index'),
+(4, 0, '权限管理', 'permission:manage', 'MENU', '/system/permissions', 'system/permission/index'),
+(5, 0, '我的审批', 'approval:mine', 'MENU', '/approvals/my', 'approval/my'),
+(6, 0, '审批管理', 'approval:manage', 'MENU', '/approvals', 'approval/index'),
+(7, 0, '我的考勤', 'attendance:mine', 'MENU', '/attendance/my', 'attendance/my'),
+(8, 0, '考勤管理', 'attendance:manage', 'MENU', '/attendance', 'attendance/index'),
+(9, 0, '公告通知', 'notice:read', 'MENU', '/notices', 'notice/read'),
+(10, 0, '公告管理', 'notice:manage', 'MENU', '/notices/manage', 'notice/index'),
+(11, 0, '会议室预订', 'meeting:booking', 'MENU', '/meetings/bookings', 'meeting/booking'),
+(12, 0, '会议室维护', 'meeting:manage', 'MENU', '/meetings', 'meeting/index'),
+(13, 0, '我的文件', 'file:mine', 'MENU', '/files/my', 'file/my'),
+(14, 0, '文件管理', 'file:manage', 'MENU', '/files', 'file/index'),
+(15, 0, '资产管理', 'asset:manage', 'MENU', '/assets', 'asset/index'),
+(16, 0, '报表统计', 'report:view', 'MENU', '/reports', 'report/index'),
+(17, 0, '系统配置', 'system:config', 'MENU', '/system/configs', 'system/config/index'),
+(18, 0, '操作日志', 'system:operation-log', 'MENU', '/system/logs/operations', 'system/operation-log/index'),
+(19, 0, '登录日志', 'system:login-log', 'MENU', '/system/logs/logins', 'system/login-log/index');
 
 INSERT INTO sys_user_role (user_id, role_id) VALUES
 (1, 1),
@@ -518,9 +528,9 @@ INSERT INTO sys_role_menu (role_id, menu_id)
 SELECT 1, id FROM sys_menu;
 
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES
-(2, 1), (2, 2), (2, 3), (2, 5), (2, 6), (2, 7), (2, 8), (2, 9),
-(3, 1), (3, 4),
-(4, 1), (4, 4), (4, 5), (4, 6), (4, 7), (4, 8);
+(2, 1), (2, 2), (2, 3), (2, 6), (2, 7), (2, 8), (2, 9), (2, 10), (2, 11), (2, 12), (2, 13), (2, 14), (2, 15), (2, 16),
+(3, 1), (3, 5), (3, 6), (3, 7), (3, 9), (3, 11), (3, 13), (3, 16),
+(4, 1), (4, 5), (4, 7), (4, 9), (4, 11), (4, 13);
 
 INSERT INTO approval_type (id, type_name, type_code, form_schema, flow_config, status) VALUES
 (1, '请假申请', 'LEAVE', JSON_OBJECT('fields', JSON_ARRAY('startTime', 'endTime', 'reason')), JSON_OBJECT('approvers', JSON_ARRAY(2)), 'ACTIVE'),

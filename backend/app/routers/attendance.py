@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.deps import get_current_user
+from app.deps import get_current_user, require_roles
 from app.models.entities import SysUser
 from app.schemas.attendance import (
     AttendanceCorrectRequest,
@@ -27,7 +27,7 @@ def rules_api(
     status_value: str | None = Query(default=None, alias="status"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=10, alias="pageSize", ge=1, le=100),
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> AttendanceRuleListResponse:
     return get_rules(db, status_value, page, page_size)
@@ -36,7 +36,7 @@ def rules_api(
 @router.post("/rules", response_model=AttendanceRuleResponse)
 def save_rule_api(
     payload: AttendanceRuleCreate,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> AttendanceRuleResponse:
     return save_rule(db, payload)
@@ -68,7 +68,7 @@ def daily_list_api(
     end_date: date | None = Query(default=None, alias="endDate"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=10, alias="pageSize", ge=1, le=100),
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> AttendanceDailyListResponse:
     return get_daily_list(db, dept_id, employee_id, start_date, end_date, page, page_size)
@@ -78,7 +78,7 @@ def daily_list_api(
 def correct_daily_api(
     daily_id: int,
     payload: AttendanceCorrectRequest,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> AttendanceDailyResponse:
     return correct_daily(db, daily_id, payload.status)

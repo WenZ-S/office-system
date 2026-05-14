@@ -37,6 +37,26 @@ export function getApprovalsApi(params = {}) {
   return request(`/api/approvals?${query.toString()}`)
 }
 
+export function getMyApprovalsApi(params = {}) {
+  const query = new URLSearchParams()
+  query.set('page', params.page || 1)
+  query.set('pageSize', params.pageSize || 50)
+  if (params.typeId) query.set('typeId', params.typeId)
+  if (params.status) query.set('status', params.status)
+  if (params.startDate) query.set('startDate', params.startDate)
+  if (params.endDate) query.set('endDate', params.endDate)
+  return request(`/api/approvals/my?${query.toString()}`)
+}
+
+export function getTodoApprovalsApi(params = {}) {
+  const query = new URLSearchParams()
+  query.set('page', params.page || 1)
+  query.set('pageSize', params.pageSize || 50)
+  if (params.typeId) query.set('typeId', params.typeId)
+  if (params.status) query.set('status', params.status)
+  return request(`/api/approvals/todo?${query.toString()}`)
+}
+
 export function getApprovalDetailApi(id) {
   return request(`/api/approvals/${id}`)
 }

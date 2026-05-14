@@ -8,6 +8,8 @@ import {
   getApprovalDetailApi,
   getApprovalTypesApi,
   getApprovalsApi,
+  getMyApprovalsApi,
+  getTodoApprovalsApi,
   rejectApprovalApi,
   submitApprovalApi,
   transferApprovalApi,
@@ -344,19 +346,27 @@ const configForm = reactive({
 })
 
 const isLoggedIn = computed(() => Boolean(getToken() && user.value))
+const viewMenus = [
+  { view: 'dashboard', title: '工作台', codes: ['dashboard'] },
+  { view: 'organization', title: '组织管理', codes: ['organization'] },
+  { view: 'employees', title: '员工管理', codes: ['employee:list'] },
+  { view: 'permissions', title: '权限管理', codes: ['permission:manage'] },
+  { view: 'approvals', title: '审批中心', codes: ['approval:mine', 'approval:manage'] },
+  { view: 'attendance', title: '考勤中心', codes: ['attendance:mine', 'attendance:manage'] },
+  { view: 'notices', title: '公告通知', codes: ['notice:read', 'notice:manage'] },
+  { view: 'meetings', title: '会议室', codes: ['meeting:booking', 'meeting:manage'] },
+  { view: 'files', title: '文件中心', codes: ['file:mine', 'file:manage'] },
+  { view: 'assets', title: '资产管理', codes: ['asset:manage'] },
+  { view: 'reports', title: '报表统计', codes: ['report:view'] },
+  { view: 'system', title: '系统管理', codes: ['system:config', 'system:operation-log', 'system:login-log'] }
+]
+const permissionCodes = computed(() => new Set(permissions.value.map((permission) => permission.menuCode)))
+const visibleMenus = computed(() =>
+  viewMenus.filter((menu) => menu.codes.some((code) => permissionCodes.value.has(code)))
+)
+const canManageApprovals = computed(() => permissionCodes.value.has('approval:manage'))
 const pageTitle = computed(() => {
-  if (activeView.value === 'organization') return '组织管理'
-  if (activeView.value === 'employees') return '员工管理'
-  if (activeView.value === 'permissions') return '权限管理'
-  if (activeView.value === 'approvals') return '审批管理'
-  if (activeView.value === 'attendance') return '考勤管理'
-  if (activeView.value === 'notices') return '公告管理'
-  if (activeView.value === 'meetings') return '会议室管理'
-  if (activeView.value === 'files') return '文件管理'
-  if (activeView.value === 'assets') return '资产管理'
-  if (activeView.value === 'reports') return '报表统计'
-  if (activeView.value === 'system') return '系统管理'
-  return '工作台'
+  return viewMenus.find((menu) => menu.view === activeView.value)?.title || '工作台'
 })
 const availablePositions = computed(() => {
   if (!employeeForm.deptId) return positions.value
@@ -396,6 +406,7 @@ async function loadTodos() {
 
 async function refreshAll() {
   await loadCurrentUser()
+  activeView.value = visibleMenus.value[0]?.view || 'dashboard'
   await Promise.all([loadDashboard(), loadTodos()])
 }
 
@@ -462,7 +473,8 @@ async function loadApprovalTypes() {
 }
 
 async function loadApprovals() {
-  const data = await getApprovalsApi({
+  const loader = canManageApprovals.value ? getApprovalsApi : getMyApprovalsApi
+  const data = await loader({
     page: 1,
     pageSize: 50,
     typeId: approvalFilter.typeId,
@@ -477,6 +489,15 @@ async function loadApprovals() {
 
 async function loadApprovalPage() {
   await Promise.all([loadApprovalTypes(), loadApprovals()])
+  if (!canManageApprovals.value) {
+    const todoData = await getTodoApprovalsApi({ page: 1, pageSize: 50 })
+    const existingIds = new Set(approvals.value.map((approval) => approval.id))
+    approvals.value = [
+      ...todoData.approvalList.filter((approval) => !existingIds.has(approval.id)),
+      ...approvals.value
+    ]
+    approvalTotal.value = approvals.value.length
+  }
 }
 
 async function loadAttendancePage() {
@@ -601,6 +622,10 @@ async function loadSystemPage() {
 }
 
 async function switchView(view) {
+  if (!visibleMenus.value.some((menu) => menu.view === view)) {
+    activeView.value = visibleMenus.value[0]?.view || 'dashboard'
+    return
+  }
   activeView.value = view
   errorMessage.value = ''
   successMessage.value = ''
@@ -717,6 +742,7 @@ async function handleLogin() {
     setToken(data.token)
     user.value = data.userInfo
     await Promise.all([loadCurrentUser(), loadDashboard(), loadTodos()])
+    activeView.value = visibleMenus.value[0]?.view || 'dashboard'
     showSuccess('登录成功')
   } catch (error) {
     showError(error)
@@ -1962,18 +1988,14 @@ onMounted(async () => {
           <p>{{ user.realName }} · {{ user.username }}</p>
         </div>
         <nav>
-          <button :class="{ active: activeView === 'dashboard' }" @click="switchView('dashboard')">工作台</button>
-          <button :class="{ active: activeView === 'organization' }" @click="switchView('organization')">组织管理</button>
-          <button :class="{ active: activeView === 'employees' }" @click="switchView('employees')">员工管理</button>
-          <button :class="{ active: activeView === 'permissions' }" @click="switchView('permissions')">权限管理</button>
-          <button :class="{ active: activeView === 'approvals' }" @click="switchView('approvals')">审批管理</button>
-          <button :class="{ active: activeView === 'attendance' }" @click="switchView('attendance')">考勤管理</button>
-          <button :class="{ active: activeView === 'notices' }" @click="switchView('notices')">公告管理</button>
-          <button :class="{ active: activeView === 'meetings' }" @click="switchView('meetings')">会议室管理</button>
-          <button :class="{ active: activeView === 'files' }" @click="switchView('files')">文件管理</button>
-          <button :class="{ active: activeView === 'assets' }" @click="switchView('assets')">资产管理</button>
-          <button :class="{ active: activeView === 'reports' }" @click="switchView('reports')">报表统计</button>
-          <button :class="{ active: activeView === 'system' }" @click="switchView('system')">系统管理</button>
+          <button
+            v-for="menu in visibleMenus"
+            :key="menu.view"
+            :class="{ active: activeView === menu.view }"
+            @click="switchView(menu.view)"
+          >
+            {{ menu.title }}
+          </button>
         </nav>
       </aside>
 

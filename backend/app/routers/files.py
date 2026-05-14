@@ -5,7 +5,7 @@ from fastapi.responses import FileResponse as DownloadResponse
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.deps import get_current_user
+from app.deps import get_current_user, require_roles
 from app.models.entities import SysUser
 from app.schemas.common import SuccessResponse
 from app.schemas.file import FileListResponse, FilePermissionSave, FileResponse, FolderCreate, FolderResponse, FolderTreeResponse
@@ -83,7 +83,7 @@ def delete_file_api(
 def save_file_permissions_api(
     file_id: int,
     payload: FilePermissionSave,
-    _: SysUser = Depends(get_current_user),
+    _: SysUser = Depends(require_roles("ADMIN", "HR_ADMIN")),
     db: Session = Depends(get_db),
 ) -> SuccessResponse:
     save_permissions(db, file_id, payload.permissions)
