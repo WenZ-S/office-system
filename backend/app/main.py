@@ -1,3 +1,4 @@
+# 项目后端入口：先看这里了解 FastAPI 如何注册中间件和各业务路由，再进入 routers/services 追业务流程。
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 

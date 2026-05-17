@@ -1,3 +1,4 @@
+# 运行配置入口：集中管理数据库连接、JWT 密钥等可变参数。
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 

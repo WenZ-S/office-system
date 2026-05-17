@@ -1,3 +1,5 @@
+# 资产服务层：承载业务规则、数据查询和状态变更，路由层不应重复这些判断。
+# 阅读提示：先看 get_assets/get_my_assets 理解数据范围，再看 operate_asset 和 submit_check_details 理解资产状态流转。
 from datetime import date, datetime
 
 from fastapi import HTTPException, status

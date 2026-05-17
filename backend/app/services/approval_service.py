@@ -1,3 +1,5 @@
+# 审批服务层：承载业务规则、数据查询和状态变更，路由层不应重复这些判断。
+# 阅读提示：先看 submit_approval 创建实例和待办，再看 handle_task/transfer_task 理解审批流转。
 from datetime import date, datetime
 
 from fastapi import HTTPException, status

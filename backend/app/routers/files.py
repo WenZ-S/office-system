@@ -1,3 +1,4 @@
+# 文件路由层：只做 HTTP 入参、权限依赖和响应模型声明，具体规则下沉到 services/file_service.py。
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile

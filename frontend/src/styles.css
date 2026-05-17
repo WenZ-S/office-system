@@ -1,3 +1,4 @@
+/* 全局 UI 规范：这里定义后台布局、表格、弹窗、表单和状态样式，新页面应复用现有类名。 */
 :root {
   color-scheme: light;
   --bg: #eef2f6;
@@ -494,6 +495,52 @@ button:active:not(:disabled),
   box-shadow: 0 0 0 4px rgba(37, 109, 90, 0.1);
 }
 
+.date-input {
+  min-width: 156px;
+  color-scheme: light;
+  color: var(--ink);
+  background:
+    linear-gradient(90deg, transparent calc(100% - 38px), rgba(219, 226, 234, 0.72) calc(100% - 38px)),
+    linear-gradient(180deg, #ffffff 0%, #f8fafb 100%);
+  font-variant-numeric: tabular-nums;
+}
+
+.date-input:hover {
+  background:
+    linear-gradient(90deg, transparent calc(100% - 38px), rgba(197, 206, 218, 0.82) calc(100% - 38px)),
+    #ffffff;
+}
+
+.date-input:focus {
+  background:
+    linear-gradient(90deg, transparent calc(100% - 38px), rgba(37, 109, 90, 0.18) calc(100% - 38px)),
+    #ffffff;
+}
+
+.date-input::-webkit-calendar-picker-indicator {
+  width: 18px;
+  height: 18px;
+  padding: 8px;
+  margin-right: -6px;
+  cursor: pointer;
+  border-radius: 999px;
+  opacity: 0.62;
+}
+
+.date-input::-webkit-calendar-picker-indicator:hover {
+  background: rgba(37, 109, 90, 0.1);
+  opacity: 1;
+}
+
+.month-input,
+.time-input {
+  min-width: 136px;
+}
+
+.datetime-input {
+  min-width: 210px;
+}
+
 .form textarea {
   min-height: 104px;
   padding: 10px 12px;
@@ -851,6 +898,33 @@ button:active:not(:disabled),
   background: #f9fbfb;
 }
 
+.date-text,
+.datetime-text,
+.time-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.datetime-text {
+  min-width: 128px;
+}
+
+.time-chip {
+  min-width: 52px;
+  justify-content: center;
+  padding: 3px 8px;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border: 1px solid rgba(37, 109, 90, 0.12);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .actions {
   white-space: nowrap;
 }
@@ -884,6 +958,14 @@ button:active:not(:disabled),
 .toolbar input,
 .toolbar select {
   width: 156px;
+}
+
+.toolbar .date-input {
+  width: 166px;
+}
+
+.toolbar .month-input {
+  width: 144px;
 }
 
 .report-filter {
@@ -1005,6 +1087,131 @@ button:active:not(:disabled),
   color: var(--ink-soft);
   font-size: 13px;
   font-weight: 700;
+}
+
+.field-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  padding: 13px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #fbfcfd;
+}
+
+.field-picker legend {
+  padding: 0 6px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.field-hint {
+  grid-column: 1 / -1;
+  margin: 0 0 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.form-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.form-summary article {
+  min-width: 0;
+  padding: 11px 12px;
+  background: #fbfcfd;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.form-summary span,
+.detail-table-head span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.form-summary strong {
+  display: block;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail-table-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.detail-edit-table {
+  margin-top: 0;
+}
+
+.detail-edit-table th:first-child,
+.detail-edit-table td:first-child {
+  width: 44%;
+}
+
+.detail-edit-table select {
+  width: 100%;
+  min-width: 132px;
+  height: 36px;
+  padding: 0 10px;
+  color: var(--ink);
+  background: #fbfcfd;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.option-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  padding: 10px 11px;
+  color: var(--ink);
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.option-row:hover {
+  border-color: var(--line-strong);
+  background: #f8fafb;
+}
+
+.option-row input {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+
+.option-row strong,
+.option-row small {
+  display: block;
+}
+
+.option-row strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.option-row small {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .checkbox-row {
@@ -1170,6 +1377,10 @@ button:active:not(:disabled),
   place-items: center;
   padding: 24px;
   background: rgba(15, 23, 42, 0.48);
+}
+
+.modal-backdrop-top {
+  z-index: 120;
 }
 
 .modal-panel {

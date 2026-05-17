@@ -1,3 +1,4 @@
+# 系统管理数据契约：定义 API 入参和出参，前后端字段名通过 alias 保持一致。
 from datetime import datetime
 
 from pydantic import BaseModel, Field

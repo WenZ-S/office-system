@@ -1,3 +1,4 @@
+# 认证服务层：承载业务规则、数据查询和状态变更，路由层不应重复这些判断。
 from datetime import datetime
 
 from fastapi import HTTPException, status

@@ -1,3 +1,4 @@
+# 认证安全工具：处理密码哈希、校验和 JWT 签发解析，登录流程从 auth_service 调到这里。
 from datetime import datetime, timedelta, timezone
 
 from jose import JWTError, jwt

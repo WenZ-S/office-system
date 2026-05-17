@@ -1,3 +1,5 @@
+# 数据模型地图：这里是所有 SQLAlchemy ORM 实体，表结构应与 docs/office_init.sql 同步。
+# 阅读提示：类名按业务域分组，Org* 是组织员工，Sys* 是账号权限，Approval/Attendance/Asset 等对应业务模块。
 from datetime import date, datetime
 
 from sqlalchemy import BigInteger, Date, DateTime, Integer, JSON, String, Text, Time

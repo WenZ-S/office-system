@@ -1,3 +1,4 @@
+# 员工路由层：只做 HTTP 入参、权限依赖和响应模型声明，具体规则下沉到 services/employee_service.py。
 from fastapi import APIRouter, Depends, Query, UploadFile
 from fastapi.responses import Response
 from sqlalchemy.orm import Session

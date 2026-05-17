@@ -1,3 +1,4 @@
+# 考勤路由层：只做 HTTP 入参、权限依赖和响应模型声明，具体规则下沉到 services/attendance_service.py。
 from datetime import date
 
 from fastapi import APIRouter, Depends, Query

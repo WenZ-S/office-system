@@ -41,6 +41,16 @@
 - `frontend`：Vue3 + Vite 前端项目。
 - `docs`：需求、数据库、接口设计和初始化 SQL。
 
+## 代码快速上手顺序
+
+新人阅读项目时建议按下面顺序建立上下文：
+
+1. 先读 `docs/办公管理系统需求文档.md`、`docs/办公管理系统接口设计.csv`、`docs/office_init.sql`，理解业务模块、接口边界和初始化数据。
+2. 后端先看 `backend/app/main.py`，了解路由注册；再看 `backend/app/deps.py`，理解登录态和角色拦截；然后按业务模块成对阅读 `backend/app/routers/*.py` 与 `backend/app/services/*.py`。
+3. 数据结构先看 `backend/app/models/entities.py` 和对应 `backend/app/schemas/*.py`；模型对应数据库表，schema 对应 API 入参和出参。
+4. 前端先看 `frontend/src/App.vue` 的认证状态、权限菜单、`load*Page` 数据加载函数和 `activeView` 模板分支；接口请求再跳到 `frontend/src/api/*.js`。
+5. 样式统一在 `frontend/src/styles.css`，新增页面优先复用现有 `panel`、`toolbar`、`data-table`、`modal-*`、`form-*` 等后台控件样式。
+
 ## 后端说明
 
 后端采用 FastAPI 分层结构：
@@ -182,6 +192,8 @@ dev / 123456
 
 - 查看中文文件时使用 UTF-8，避免乱码。
 - 写入中文文档、SQL、前端文案时也必须保持 UTF-8；数据库建表和初始化脚本使用 `utf8mb4`。
+- 代码注释统一使用中文，并保持 UTF-8 编码；注释应解释模块职责、业务意图、权限边界、数据转换和异常处理原因。
+- 不写逐行复述代码的噪音注释；新增或修改复杂逻辑时，应优先补充函数级或关键分支注释，帮助后续维护者理解“为什么这样做”。
 - 不要破坏现有 `docs` 文档。
 - 前端保持简约后台风格。
 - 后端按现有 FastAPI 分层结构继续扩展。

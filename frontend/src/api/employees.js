@@ -1,3 +1,4 @@
+// 员工前端 API 封装：页面不直接 fetch，而是通过这里统一组装路径、查询参数和请求体。
 import { getToken, request } from './http'
 
 export function getEmployeesApi(params = {}) {

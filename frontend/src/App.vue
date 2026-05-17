@@ -1,4 +1,6 @@
+<!-- 前端主线组件：从这里看登录态、权限菜单、各业务页签和弹窗流转；具体 API 在 src/api 目录。 -->
 <script setup>
+// 阅读顺序建议：先看认证状态和 permissions/viewMenus，再看 load*Page 数据加载函数，最后看模板里的 activeView 分支和弹窗表单。
 import { computed, onMounted, reactive, ref } from 'vue'
 import { changePasswordApi, getMeApi, loginApi, logoutApi } from './api/auth'
 import {
@@ -207,6 +209,9 @@ const confirmDialogOpen = ref(false)
 const confirmDialogTitle = ref('')
 const confirmDialogMessage = ref('')
 let confirmDialogResolver = null
+const alertDialogOpen = ref(false)
+const alertDialogTitle = ref('')
+const alertDialogMessage = ref('')
 const promptDialogOpen = ref(false)
 const promptDialogTitle = ref('')
 const promptDialogFields = ref([])
@@ -305,8 +310,8 @@ const roleForm = reactive({
 const approvalTypeForm = reactive({
   typeName: '',
   typeCode: '',
-  formSchemaText: '{"fields":[]}',
-  flowConfigText: '{"approvers":[2]}',
+  fieldKeys: [],
+  approverId: '',
   status: 'ACTIVE'
 })
 const approvalForm = reactive({
@@ -368,8 +373,20 @@ const assetCheckForm = reactive({
 })
 const assetCheckDetailForm = reactive({
   checkId: '',
-  detailsText: '[{"assetId":1,"actualStatus":"IN_USE","result":"NORMAL"}]'
+  checkNo: '',
+  checkName: '',
+  deptId: '',
+  details: []
 })
+
+const approvalFieldOptions = [
+  { key: 'startTime', label: '开始时间', description: '请假、出差、加班等开始时间' },
+  { key: 'endTime', label: '结束时间', description: '请假、出差、加班等结束时间' },
+  { key: 'amount', label: '金额', description: '报销、采购、付款等金额' },
+  { key: 'reason', label: '事由说明', description: '申请原因、用途或说明' },
+  { key: 'remark', label: '备注', description: '补充说明或特殊要求' },
+  { key: 'attachment', label: '附件', description: '票据、证明或相关材料' }
+]
 const assetActionForm = reactive({
   action: '',
   assetId: '',
@@ -453,17 +470,89 @@ const statusTextMap = {
   IDLE: '闲置',
   REPAIRING: '维修中',
   SCRAPPED: '已报废',
-  COMPLETED: '已完成'
+  COMPLETED: '已完成',
+  ABNORMAL: '异常',
+  MISSING: '盘亏',
+  SUCCESS: '成功',
+  FAIL: '失败',
+  LOGOUT: '退出',
+  INIT: '初始化'
 }
 
 function displayValue(value) {
+  // 页面层不直接展示枚举编码，统一转换为中文业务文案。
   if (value === null || value === undefined || value === '') return '-'
   return statusTextMap[value] || value
 }
 
-function formatDateTime(value) {
+function parseDateTime(value) {
+  // 兼容后端返回的日期、空格分隔时间和 ISO 时间，统一交给浏览器 Date 解析。
+  if (!value) return null
+  const text = String(value).trim()
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(text)
+    ? `${text}T00:00:00`
+    : text.replace(' ', 'T')
+  const date = new Date(normalized)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+function formatDateParts(value) {
+  const date = parseDateTime(value)
+  if (!date) return null
+  const parts = new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(date)
+  return {
+    year: parts.find((part) => part.type === 'year')?.value || '',
+    month: parts.find((part) => part.type === 'month')?.value || '',
+    day: parts.find((part) => part.type === 'day')?.value || ''
+  }
+}
+
+function formatTimeParts(value, withSeconds = false) {
+  const date = parseDateTime(value)
+  if (!date) return null
+  const parts = new Intl.DateTimeFormat('zh-CN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: withSeconds ? '2-digit' : undefined,
+    hour12: false
+  }).formatToParts(date)
+  return {
+    hour: parts.find((part) => part.type === 'hour')?.value || '',
+    minute: parts.find((part) => part.type === 'minute')?.value || '',
+    second: parts.find((part) => part.type === 'second')?.value || ''
+  }
+}
+
+function formatDate(value) {
+  const parts = formatDateParts(value)
+  if (!parts) return '-'
+  return `${parts.year}-${parts.month}-${parts.day}`
+}
+
+function formatDateTime(value, withSeconds = false) {
+  const dateParts = formatDateParts(value)
+  const timeParts = formatTimeParts(value, withSeconds)
+  if (!dateParts || !timeParts) return '-'
+  const timeText = withSeconds
+    ? `${timeParts.hour}:${timeParts.minute}:${timeParts.second}`
+    : `${timeParts.hour}:${timeParts.minute}`
+  return `${dateParts.year}-${dateParts.month}-${dateParts.day} ${timeText}`
+}
+
+function formatShortDateTime(value) {
+  const dateParts = formatDateParts(value)
+  const timeParts = formatTimeParts(value)
+  if (!dateParts || !timeParts) return '未发布'
+  return `${dateParts.month}-${dateParts.day} ${timeParts.hour}:${timeParts.minute}`
+}
+
+function formatClock(value) {
   if (!value) return '-'
-  return String(value).replace('T', ' ').slice(0, 19)
+  return String(value).slice(0, 5)
 }
 
 function calcRate(part, total) {
@@ -496,9 +585,35 @@ function syncRoleMenuSelection(roleCode) {
   roleForm.menuIds = selected
 }
 
+function isPermissionError(error) {
+  const message = error?.message || ''
+  return error?.status === 403 || /权限|无权|禁止访问|forbidden/i.test(message)
+}
+
+function openAlertDialog(title, message) {
+  alertDialogTitle.value = title
+  alertDialogMessage.value = message
+  alertDialogOpen.value = true
+}
+
+function closeAlertDialog() {
+  alertDialogOpen.value = false
+}
+
 function showError(error) {
-  errorMessage.value = error?.message || '操作失败'
+  const message = error?.message || '操作失败'
   successMessage.value = ''
+  if (isPermissionError(error)) {
+    errorMessage.value = ''
+    openAlertDialog(
+      '权限不足',
+      /无访问权限|权限不足|forbidden/i.test(message)
+        ? '当前账号没有执行该操作的权限，请联系管理员开通后再试。'
+        : message
+    )
+    return
+  }
+  errorMessage.value = message
 }
 
 function showSuccess(message) {
@@ -918,8 +1033,18 @@ async function switchView(view) {
 }
 
 async function handleLogin() {
-  loading.value = true
   errorMessage.value = ''
+  successMessage.value = ''
+  if (!loginForm.username.trim()) {
+    showError(new Error('请输入账号'))
+    return
+  }
+  if (!loginForm.password.trim()) {
+    showError(new Error('请输入密码'))
+    return
+  }
+
+  loading.value = true
   try {
     const data = await loginApi(loginForm)
     setToken(data.token)
@@ -1424,27 +1549,69 @@ function parseJson(text, fallback = {}) {
   }
 }
 
+function normalizeApprovalFieldKeys(formSchema) {
+  const fields = formSchema?.fields
+  if (!Array.isArray(fields)) return []
+  return fields
+    .map((field) => (typeof field === 'string' ? field : field?.key))
+    .filter((key) => approvalFieldOptions.some((option) => option.key === key))
+}
+
+function normalizeApprovalApproverId(flowConfig) {
+  const approver = flowConfig?.approvers?.[0]
+  return approver ? String(approver) : ''
+}
+
+function buildApprovalFormSchema() {
+  return {
+    fields: approvalTypeForm.fieldKeys.map((key) => {
+      const option = approvalFieldOptions.find((item) => item.key === key)
+      return {
+        key,
+        label: option?.label || key
+      }
+    })
+  }
+}
+
+function buildApprovalFlowConfig() {
+  return {
+    approvers: approvalTypeForm.approverId ? [Number(approvalTypeForm.approverId)] : []
+  }
+}
+
 function resetApprovalTypeForm() {
   editingApprovalTypeId.value = null
   approvalTypeForm.typeName = ''
   approvalTypeForm.typeCode = ''
-  approvalTypeForm.formSchemaText = '{"fields":[]}'
-  approvalTypeForm.flowConfigText = '{"approvers":[2]}'
+  approvalTypeForm.fieldKeys = ['reason']
+  approvalTypeForm.approverId = ''
   approvalTypeForm.status = 'ACTIVE'
 }
 
-function openCreateApprovalTypeDialog() {
+async function ensureEmployeeOptions() {
+  if (employees.value.length) return
+  try {
+    await loadEmployees()
+  } catch {
+    employees.value = []
+  }
+}
+
+async function openCreateApprovalTypeDialog() {
   resetApprovalTypeForm()
+  await ensureEmployeeOptions()
   approvalTypeDialogOpen.value = true
 }
 
-function editApprovalType(row) {
+async function editApprovalType(row) {
   editingApprovalTypeId.value = row.id
   approvalTypeForm.typeName = row.typeName
   approvalTypeForm.typeCode = row.typeCode
-  approvalTypeForm.formSchemaText = JSON.stringify(row.formSchema || {}, null, 2)
-  approvalTypeForm.flowConfigText = JSON.stringify(row.flowConfig || {}, null, 2)
+  approvalTypeForm.fieldKeys = normalizeApprovalFieldKeys(row.formSchema)
+  approvalTypeForm.approverId = normalizeApprovalApproverId(row.flowConfig)
   approvalTypeForm.status = row.status
+  await ensureEmployeeOptions()
   approvalTypeDialogOpen.value = true
 }
 
@@ -1454,8 +1621,8 @@ async function saveApprovalType() {
     const payload = {
       typeName: approvalTypeForm.typeName,
       typeCode: approvalTypeForm.typeCode,
-      formSchema: parseJson(approvalTypeForm.formSchemaText),
-      flowConfig: parseJson(approvalTypeForm.flowConfigText),
+      formSchema: buildApprovalFormSchema(),
+      flowConfig: buildApprovalFlowConfig(),
       status: approvalTypeForm.status
     }
     if (editingApprovalTypeId.value) {
@@ -2140,17 +2307,60 @@ async function saveAssetCheck() {
   }
 }
 
+function createAssetCheckDetailRow(asset = null) {
+  // 新增盘点明细默认带入当前资产状态，减少管理员重复选择。
+  return {
+    assetId: asset?.id ? String(asset.id) : '',
+    actualStatus: asset?.status || 'IN_USE',
+    result: 'NORMAL'
+  }
+}
+
+function addAssetCheckDetailRow() {
+  assetCheckDetailForm.details.push(createAssetCheckDetailRow())
+}
+
+function removeAssetCheckDetailRow(index) {
+  assetCheckDetailForm.details.splice(index, 1)
+  if (!assetCheckDetailForm.details.length) {
+    addAssetCheckDetailRow()
+  }
+}
+
+function buildAssetCheckDetails() {
+  // 表单行只服务于前端交互，提交前转换为后端要求的 details 数组结构。
+  return assetCheckDetailForm.details.map((item) => ({
+    assetId: Number(item.assetId),
+    actualStatus: item.actualStatus,
+    result: item.result
+  }))
+}
+
 function openAssetCheckDetailDialog(check) {
   assetCheckDetailForm.checkId = check?.id || ''
-  assetCheckDetailForm.detailsText = '[{"assetId":1,"actualStatus":"IN_USE","result":"NORMAL"}]'
+  assetCheckDetailForm.checkNo = check?.checkNo || ''
+  assetCheckDetailForm.checkName = check?.checkName || ''
+  assetCheckDetailForm.deptId = check?.deptId || ''
+  assetCheckDetailForm.details = [
+    createAssetCheckDetailRow(assets.value.find((asset) => String(asset.deptId) === String(check?.deptId)) || assets.value[0])
+  ]
   assetCheckDetailDialogOpen.value = true
 }
 
 async function saveAssetCheckDetails() {
+  const details = buildAssetCheckDetails()
+  if (!assetCheckDetailForm.checkId) {
+    showError(new Error('请选择盘点单'))
+    return
+  }
+  if (!details.length || details.some((item) => !item.assetId || !item.actualStatus || !item.result)) {
+    showError(new Error('请完整填写盘点明细'))
+    return
+  }
   loading.value = true
   try {
     await submitAssetCheckDetailsApi(assetCheckDetailForm.checkId, {
-      details: parseJson(assetCheckDetailForm.detailsText, [])
+      details
     })
     assetCheckDetailDialogOpen.value = false
     await loadAssetPage()
@@ -2467,7 +2677,7 @@ onMounted(async () => {
             <ul v-else class="notice-list">
               <li v-for="notice in overview.noticeList" :key="notice.id">
                 <strong>{{ notice.title }}</strong>
-                <span>{{ notice.noticeType }} · {{ notice.publishAt || '未发布' }}</span>
+                <span>{{ notice.noticeType }} · {{ formatShortDateTime(notice.publishAt) }}</span>
               </li>
             </ul>
           </article>
@@ -2825,8 +3035,8 @@ onMounted(async () => {
                     <td>{{ rule.id }}</td>
                     <td>{{ rule.ruleName }}</td>
                     <td>{{ rule.workDays }}</td>
-                    <td>{{ rule.workStartTime }}</td>
-                    <td>{{ rule.workEndTime }}</td>
+                    <td><span class="time-chip">{{ formatClock(rule.workStartTime) }}</span></td>
+                    <td><span class="time-chip">{{ formatClock(rule.workEndTime) }}</span></td>
                     <td>{{ rule.status }}</td>
                   </tr>
                 </tbody>
@@ -2837,7 +3047,7 @@ onMounted(async () => {
               <div class="panel-head">
                 <h3>我的考勤</h3>
                 <div class="toolbar">
-                  <input v-model="myAttendanceMonth" type="month" />
+                  <input v-model="myAttendanceMonth" class="date-input month-input" type="month" aria-label="考勤月份" />
                   <button class="ghost" @click="searchAttendance">查询</button>
                 </div>
               </div>
@@ -2845,9 +3055,9 @@ onMounted(async () => {
                 <thead><tr><th>日期</th><th>上班</th><th>下班</th><th>状态</th></tr></thead>
                 <tbody>
                   <tr v-for="row in myAttendance" :key="row.id">
-                    <td>{{ row.attendanceDate }}</td>
-                    <td>{{ row.onDutyTime || '-' }}</td>
-                    <td>{{ row.offDutyTime || '-' }}</td>
+                    <td><span class="date-text">{{ formatDate(row.attendanceDate) }}</span></td>
+                    <td><span class="time-chip">{{ formatClock(row.onDutyTime) }}</span></td>
+                    <td><span class="time-chip">{{ formatClock(row.offDutyTime) }}</span></td>
                     <td>{{ row.status }}</td>
                   </tr>
                 </tbody>
@@ -2860,8 +3070,8 @@ onMounted(async () => {
                 <div class="toolbar">
                   <input v-model="attendanceFilter.deptId" placeholder="部门ID" />
                   <input v-model="attendanceFilter.employeeId" placeholder="员工ID" />
-                  <input v-model="attendanceFilter.startDate" type="date" />
-                  <input v-model="attendanceFilter.endDate" type="date" />
+                  <input v-model="attendanceFilter.startDate" class="date-input" type="date" aria-label="考勤开始日期" />
+                  <input v-model="attendanceFilter.endDate" class="date-input" type="date" aria-label="考勤结束日期" />
                   <button class="ghost" @click="searchAttendance">查询</button>
                 </div>
               </div>
@@ -2871,9 +3081,9 @@ onMounted(async () => {
                   <tr v-for="row in attendanceDaily" :key="row.id">
                     <td>{{ row.employeeId }}</td>
                     <td>{{ row.deptId }}</td>
-                    <td>{{ row.attendanceDate }}</td>
-                    <td>{{ row.onDutyTime || '-' }}</td>
-                    <td>{{ row.offDutyTime || '-' }}</td>
+                    <td><span class="date-text">{{ formatDate(row.attendanceDate) }}</span></td>
+                    <td><span class="time-chip">{{ formatClock(row.onDutyTime) }}</span></td>
+                    <td><span class="time-chip">{{ formatClock(row.offDutyTime) }}</span></td>
                     <td>{{ row.status }}</td>
                     <td><button class="text" @click="correctAttendance(row)">修正</button></td>
                   </tr>
@@ -2910,7 +3120,7 @@ onMounted(async () => {
                     <td>{{ row.title }}</td>
                     <td>{{ row.noticeType }}</td>
                     <td>{{ row.status }}</td>
-                    <td>{{ row.publishAt || '-' }}</td>
+                    <td><span class="datetime-text">{{ formatDateTime(row.publishAt) }}</span></td>
                     <td class="actions">
                       <button class="text" @click="showNoticeDetail(row.id)">详情</button>
                       <button v-if="canManageNotices" class="text" @click="editNotice(row)">编辑</button>
@@ -2969,8 +3179,8 @@ onMounted(async () => {
                     <option value="">全部会议室</option>
                     <option v-for="room in meetingRooms" :key="room.id" :value="room.id">{{ room.roomName }}</option>
                   </select>
-                  <input v-model="meetingCalendarFilter.startDate" type="date" />
-                  <input v-model="meetingCalendarFilter.endDate" type="date" />
+                  <input v-model="meetingCalendarFilter.startDate" class="date-input" type="date" aria-label="预订开始日期" />
+                  <input v-model="meetingCalendarFilter.endDate" class="date-input" type="date" aria-label="预订结束日期" />
                   <button class="primary" @click="openMeetingBookingDialog">预订会议室</button>
                   <button class="ghost" @click="searchMeetings">查询</button>
                 </div>
@@ -2982,8 +3192,8 @@ onMounted(async () => {
                     <td>{{ booking.id }}</td>
                     <td>{{ booking.roomId }}</td>
                     <td>{{ booking.subject }}</td>
-                    <td>{{ booking.startTime }}</td>
-                    <td>{{ booking.endTime }}</td>
+                    <td><span class="datetime-text">{{ formatDateTime(booking.startTime) }}</span></td>
+                    <td><span class="datetime-text">{{ formatDateTime(booking.endTime) }}</span></td>
                     <td>{{ booking.status }}</td>
                     <td>
                       <button v-if="booking.status === 'BOOKED'" class="text danger" @click="cancelMeetingBooking(booking)">取消</button>
@@ -3073,7 +3283,7 @@ onMounted(async () => {
                     <td>{{ asset.assetName }}</td>
                     <td>{{ asset.assetType }}</td>
                     <td>{{ asset.deptId || '-' }}</td>
-                    <td>{{ asset.status }}</td>
+                    <td>{{ displayValue(asset.status) }}</td>
                   </tr>
                 </tbody>
               </table>
@@ -3108,7 +3318,7 @@ onMounted(async () => {
                     <td>{{ asset.assetType }}</td>
                     <td>{{ asset.deptId || '-' }}</td>
                     <td>{{ asset.responsibleEmployeeId || '-' }}</td>
-                    <td>{{ asset.status }}</td>
+                    <td>{{ displayValue(asset.status) }}</td>
                     <td class="actions">
                       <button class="text" @click="showAssetDetail(asset.id)">详情</button>
                       <button class="text" @click="editAsset(asset)">编辑</button>
@@ -3145,7 +3355,7 @@ onMounted(async () => {
                     <td>{{ check.checkNo }}</td>
                     <td>{{ check.checkName }}</td>
                     <td>{{ check.deptId }}</td>
-                    <td>{{ check.status }}</td>
+                    <td>{{ displayValue(check.status) }}</td>
                     <td class="actions">
                       <button class="text" @click="openAssetCheckDetailDialog(check)">提交明细</button>
                     </td>
@@ -3164,9 +3374,9 @@ onMounted(async () => {
             </div>
             <div class="toolbar report-filter">
               <input v-model="reportFilter.deptId" placeholder="部门ID" />
-              <input v-model="reportFilter.month" type="month" />
-              <input v-model="reportFilter.startDate" type="date" />
-              <input v-model="reportFilter.endDate" type="date" />
+              <input v-model="reportFilter.month" class="date-input month-input" type="month" aria-label="报表月份" />
+              <input v-model="reportFilter.startDate" class="date-input" type="date" aria-label="报表开始日期" />
+              <input v-model="reportFilter.endDate" class="date-input" type="date" aria-label="报表结束日期" />
               <input v-model="reportFilter.typeId" placeholder="审批类型ID" />
               <input v-model="reportFilter.assetType" placeholder="资产类型" />
             </div>
@@ -3336,8 +3546,8 @@ onMounted(async () => {
                 <div class="toolbar">
                   <input v-model="systemFilter.moduleName" placeholder="模块" />
                   <input v-model="systemFilter.operationType" placeholder="操作" />
-                  <input v-model="systemFilter.startDate" type="date" />
-                  <input v-model="systemFilter.endDate" type="date" />
+                  <input v-model="systemFilter.startDate" class="date-input" type="date" aria-label="日志开始日期" />
+                  <input v-model="systemFilter.endDate" class="date-input" type="date" aria-label="日志结束日期" />
                   <button class="ghost" @click="searchSystem">查询</button>
                 </div>
               </div>
@@ -3349,7 +3559,7 @@ onMounted(async () => {
                     <td>{{ log.moduleName }}</td>
                     <td>{{ log.operationType }}</td>
                     <td>{{ log.userId || '-' }}</td>
-                    <td>{{ log.operatedAt }}</td>
+                    <td><span class="datetime-text">{{ formatDateTime(log.operatedAt, true) }}</span></td>
                   </tr>
                 </tbody>
               </table>
@@ -3377,8 +3587,8 @@ onMounted(async () => {
                     <td>{{ log.id }}</td>
                     <td>{{ log.username }}</td>
                     <td>{{ log.userId || '-' }}</td>
-                    <td>{{ log.loginResult }}</td>
-                    <td>{{ log.loggedAt }}</td>
+                    <td>{{ displayValue(log.loginResult) }}</td>
+                    <td><span class="datetime-text">{{ formatDateTime(log.loggedAt, true) }}</span></td>
                   </tr>
                 </tbody>
               </table>
@@ -3514,7 +3724,7 @@ onMounted(async () => {
           </label>
           <label v-if="!editingEmployeeId">
             <span>入职日期</span>
-            <input v-model="employeeForm.entryDate" type="date" />
+            <input v-model="employeeForm.entryDate" class="date-input" type="date" />
           </label>
           <label v-if="editingEmployeeId">
             <span>状态</span>
@@ -3642,13 +3852,25 @@ onMounted(async () => {
             <span>类型编码</span>
             <input v-model="approvalTypeForm.typeCode" autocomplete="off" />
           </label>
+          <fieldset class="field-picker">
+            <legend>申请表单字段</legend>
+            <p class="field-hint">选择该审批类型需要填写的信息，提交时系统会自动生成表单配置。</p>
+            <label v-for="field in approvalFieldOptions" :key="field.key" class="option-row">
+              <input v-model="approvalTypeForm.fieldKeys" type="checkbox" :value="field.key" />
+              <span>
+                <strong>{{ field.label }}</strong>
+                <small>{{ field.description }}</small>
+              </span>
+            </label>
+          </fieldset>
           <label>
-            <span>表单配置 JSON</span>
-            <textarea v-model="approvalTypeForm.formSchemaText"></textarea>
-          </label>
-          <label>
-            <span>流程配置 JSON</span>
-            <textarea v-model="approvalTypeForm.flowConfigText"></textarea>
+            <span>默认审批人</span>
+            <select v-model="approvalTypeForm.approverId">
+              <option value="">申请人本人</option>
+              <option v-for="employee in employees" :key="employee.id" :value="employee.id">
+                {{ employee.realName }}（{{ employee.employeeNo }}）
+              </option>
+            </select>
           </label>
           <label>
             <span>状态</span>
@@ -3712,11 +3934,11 @@ onMounted(async () => {
           </label>
           <label>
             <span>上班时间</span>
-            <input v-model="attendanceRuleForm.workStartTime" type="time" />
+            <input v-model="attendanceRuleForm.workStartTime" class="date-input time-input" type="time" />
           </label>
           <label>
             <span>下班时间</span>
-            <input v-model="attendanceRuleForm.workEndTime" type="time" />
+            <input v-model="attendanceRuleForm.workEndTime" class="date-input time-input" type="time" />
           </label>
           <label>
             <span>适用部门 JSON</span>
@@ -3762,7 +3984,7 @@ onMounted(async () => {
           </label>
           <label>
             <span>发布时间</span>
-            <input v-model="noticeForm.publishAt" type="datetime-local" />
+            <input v-model="noticeForm.publishAt" class="date-input datetime-input" type="datetime-local" />
           </label>
           <label>
             <span>状态</span>
@@ -3843,11 +4065,11 @@ onMounted(async () => {
           </label>
           <label>
             <span>开始时间</span>
-            <input v-model="meetingBookingForm.startTime" type="datetime-local" />
+            <input v-model="meetingBookingForm.startTime" class="date-input datetime-input" type="datetime-local" />
           </label>
           <label>
             <span>结束时间</span>
-            <input v-model="meetingBookingForm.endTime" type="datetime-local" />
+            <input v-model="meetingBookingForm.endTime" class="date-input datetime-input" type="datetime-local" />
           </label>
           <label>
             <span>参会人ID</span>
@@ -4114,7 +4336,20 @@ onMounted(async () => {
       </section>
     </div>
 
-    <div v-if="confirmDialogOpen" class="modal-backdrop" role="presentation" @click.self="resolveConfirm(false)">
+    <div v-if="alertDialogOpen" class="modal-backdrop modal-backdrop-top" role="presentation" @click.self="closeAlertDialog">
+      <section class="modal-panel narrow" role="alertdialog" aria-modal="true" aria-labelledby="alert-dialog-title">
+        <div class="modal-head">
+          <h3 id="alert-dialog-title">{{ alertDialogTitle }}</h3>
+          <button class="ghost" type="button" @click="closeAlertDialog">关闭</button>
+        </div>
+        <p class="modal-message">{{ alertDialogMessage }}</p>
+        <div class="modal-actions">
+          <button class="primary" type="button" @click="closeAlertDialog">知道了</button>
+        </div>
+      </section>
+    </div>
+
+    <div v-if="confirmDialogOpen" class="modal-backdrop modal-backdrop-top" role="presentation" @click.self="resolveConfirm(false)">
       <section class="modal-panel narrow" role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title">
         <div class="modal-head">
           <h3 id="confirm-dialog-title">{{ confirmDialogTitle }}</h3>
@@ -4128,7 +4363,7 @@ onMounted(async () => {
       </section>
     </div>
 
-    <div v-if="promptDialogOpen" class="modal-backdrop" role="presentation" @click.self="resolvePrompt(false)">
+    <div v-if="promptDialogOpen" class="modal-backdrop modal-backdrop-top" role="presentation" @click.self="resolvePrompt(false)">
       <section class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="prompt-dialog-title">
         <div class="modal-head">
           <h3 id="prompt-dialog-title">{{ promptDialogTitle }}</h3>
@@ -4209,14 +4444,64 @@ onMounted(async () => {
           <button class="ghost" type="button" @click="assetCheckDetailDialogOpen = false">关闭</button>
         </div>
         <form class="form compact" @submit.prevent="saveAssetCheckDetails">
-          <label>
-            <span>盘点ID</span>
-            <input v-model="assetCheckDetailForm.checkId" type="number" />
-          </label>
-          <label>
-            <span>明细 JSON</span>
-            <textarea v-model="assetCheckDetailForm.detailsText"></textarea>
-          </label>
+          <div class="form-summary">
+            <article>
+              <span>盘点单号</span>
+              <strong>{{ assetCheckDetailForm.checkNo || '-' }}</strong>
+            </article>
+            <article>
+              <span>盘点名称</span>
+              <strong>{{ assetCheckDetailForm.checkName || '-' }}</strong>
+            </article>
+            <article>
+              <span>部门</span>
+              <strong>{{ assetCheckDetailForm.deptId || '-' }}</strong>
+            </article>
+          </div>
+          <div class="detail-table-head">
+            <span>盘点资产</span>
+            <button class="ghost" type="button" @click="addAssetCheckDetailRow">添加明细</button>
+          </div>
+          <table class="data-table detail-edit-table">
+            <thead>
+              <tr>
+                <th>资产</th>
+                <th>实际状态</th>
+                <th>盘点结果</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(detail, index) in assetCheckDetailForm.details" :key="index">
+                <td>
+                  <select v-model="detail.assetId" aria-label="盘点资产">
+                    <option value="">请选择资产</option>
+                    <option v-for="asset in assets" :key="asset.id" :value="String(asset.id)">
+                      {{ asset.assetNo }} · {{ asset.assetName }}
+                    </option>
+                  </select>
+                </td>
+                <td>
+                  <select v-model="detail.actualStatus" aria-label="实际状态">
+                    <option value="IDLE">闲置</option>
+                    <option value="IN_USE">在用</option>
+                    <option value="REPAIRING">维修中</option>
+                    <option value="SCRAPPED">已报废</option>
+                  </select>
+                </td>
+                <td>
+                  <select v-model="detail.result" aria-label="盘点结果">
+                    <option value="NORMAL">正常</option>
+                    <option value="ABNORMAL">异常</option>
+                    <option value="MISSING">盘亏</option>
+                  </select>
+                </td>
+                <td>
+                  <button class="text danger" type="button" @click="removeAssetCheckDetailRow(index)">删除</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
           <div class="modal-actions">
             <button class="ghost" type="button" @click="assetCheckDetailDialogOpen = false">取消</button>
             <button class="primary" :disabled="loading">提交明细</button>

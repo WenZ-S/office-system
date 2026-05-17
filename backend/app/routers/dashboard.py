@@ -1,3 +1,4 @@
+# 工作台路由层：只做 HTTP 入参、权限依赖和响应模型声明，具体规则下沉到 services/dashboard_service.py。
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
