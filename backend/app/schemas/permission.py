@@ -7,6 +7,7 @@ class UserCreate(BaseModel):
     username: str = Field(min_length=1, max_length=100)
     password: str = Field(min_length=6, max_length=100)
     status: str = "ACTIVE"
+    role_ids: list[int] = Field(default_factory=list, alias="roleIds")
 
 
 class UserUpdate(BaseModel):
@@ -27,10 +28,26 @@ class UserResponse(BaseModel):
     employee_id: int = Field(alias="employeeId")
     username: str
     status: str
+    role_ids: list[int] = Field(default_factory=list, alias="roleIds")
 
 
 class UserListResponse(BaseModel):
     user_list: list[UserResponse] = Field(alias="userList")
+    total: int
+
+
+class UnboundEmployeeResponse(BaseModel):
+    # 这里专门给“开通登录账号”弹窗使用，只返回选择员工需要展示的业务字段。
+    # 不复用 EmployeeResponse，是为了避免前端依赖员工完整详情，保持接口边界更清晰。
+    id: int
+    employee_no: str = Field(alias="employeeNo")
+    real_name: str = Field(alias="realName")
+    dept_id: int = Field(alias="deptId")
+    position_id: int = Field(alias="positionId")
+
+
+class UnboundEmployeeListResponse(BaseModel):
+    employee_list: list[UnboundEmployeeResponse] = Field(alias="employeeList")
     total: int
 
 

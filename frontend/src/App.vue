@@ -94,6 +94,7 @@ import {
   deleteRoleApi,
   getMenuTreeApi,
   getRolesApi,
+  getUnboundEmployeesApi,
   getUsersApi,
   resetUserPasswordApi,
   updateRoleApi,
@@ -131,6 +132,8 @@ const employees = ref([])
 const employeeTotal = ref(0)
 const sysUsers = ref([])
 const sysUserTotal = ref(0)
+const unboundEmployees = ref([])
+const unboundEmployeeTotal = ref(0)
 const sysRoles = ref([])
 const sysRoleTotal = ref(0)
 const menuTree = ref([])
@@ -185,6 +188,7 @@ const editingAssetId = ref(null)
 const departmentDialogOpen = ref(false)
 const positionDialogOpen = ref(false)
 const employeeDialogOpen = ref(false)
+const profileDialogOpen = ref(false)
 const userDialogOpen = ref(false)
 const roleDialogOpen = ref(false)
 const approvalTypeDialogOpen = ref(false)
@@ -298,7 +302,7 @@ const userForm = reactive({
   username: '',
   password: '123456',
   status: 'ACTIVE',
-  roleIdsText: ''
+  roleIds: []
 })
 const roleForm = reactive({
   roleName: '',
@@ -317,14 +321,14 @@ const approvalTypeForm = reactive({
 const approvalForm = reactive({
   typeId: '',
   title: '',
-  formDataText: '{}'
+  formData: {}
 })
 const attendanceRuleForm = reactive({
   ruleName: '默认考勤规则',
   workDays: '1,2,3,4,5',
   workStartTime: '09:00',
   workEndTime: '18:00',
-  deptScopeText: '[1,2,3,4]',
+  deptScopeIds: [],
   status: 'ACTIVE'
 })
 const myAttendanceMonth = ref(new Date().toISOString().slice(0, 7))
@@ -332,7 +336,8 @@ const noticeForm = reactive({
   title: '',
   noticeType: '公司通知',
   content: '',
-  scopeText: '[{"scopeType":"ALL","scopeId":null}]',
+  scopeMode: 'ALL',
+  scopeDeptIds: [],
   publishAt: '',
   status: 'DRAFT'
 })
@@ -349,7 +354,7 @@ const meetingBookingForm = reactive({
   subject: '',
   startTime: '',
   endTime: '',
-  participantIdsText: ''
+  participantIds: []
 })
 const folderForm = reactive({
   parentId: 0,
@@ -357,7 +362,7 @@ const folderForm = reactive({
 })
 const filePermissionForm = reactive({
   fileId: '',
-  permissionsText: '[{"subjectType":"ROLE","subjectId":4,"permissionType":"READ"}]'
+  roleIds: []
 })
 const assetForm = reactive({
   assetNo: '',
@@ -445,6 +450,9 @@ const availablePositions = computed(() => {
   if (!employeeForm.deptId) return positions.value
   return positions.value.filter((position) => String(position.deptId) === String(employeeForm.deptId))
 })
+const departmentNameMap = computed(() => {
+  return new Map(flatDepartments.value.map((department) => [department.id, department.deptName]))
+})
 const employeeDeptRows = computed(() => employeeStats.value?.byDept || employeeStats.value?.by_dept || [])
 const attendanceStatusRows = computed(() => attendanceStats.value?.byStatus || attendanceStats.value?.by_status || [])
 const approvalStatusRows = computed(() => approvalStats.value?.byStatus || approvalStats.value?.by_status || [])
@@ -453,6 +461,14 @@ const menuSummary = computed(() => {
   const roots = menuTree.value.length
   const children = menuTree.value.reduce((count, menu) => count + (menu.children?.length || 0), 0)
   return { roots, total: roots + children }
+})
+const selectedApprovalType = computed(() => {
+  return approvalTypes.value.find((type) => String(type.id) === String(approvalForm.typeId)) || null
+})
+const selectedApprovalFields = computed(() => {
+  return normalizeApprovalFieldKeys(selectedApprovalType.value?.formSchema)
+    .map((key) => approvalFieldOptions.find((option) => option.key === key))
+    .filter(Boolean)
 })
 
 const statusTextMap = {
@@ -477,6 +493,22 @@ const statusTextMap = {
   FAIL: '失败',
   LOGOUT: '退出',
   INIT: '初始化'
+}
+
+function departmentName(deptId) {
+  return departmentNameMap.value.get(Number(deptId)) || `部门 ${deptId}`
+}
+
+function roleNames(roleIds = []) {
+  const names = roleIds
+    .map((roleId) => sysRoles.value.find((role) => Number(role.id) === Number(roleId))?.roleName)
+    .filter(Boolean)
+  return names.length ? names.join('、') : '未分配'
+}
+
+function employeeName(employeeId) {
+  const employee = employees.value.find((item) => Number(item.id) === Number(employeeId))
+  return employee ? `${employee.realName}（${employee.employeeNo}）` : `员工 ${employeeId}`
 }
 
 function displayValue(value) {
@@ -742,6 +774,14 @@ async function loadPermissions() {
   sysRoleTotal.value = rolesData.total || 0
   menuTree.value = menusData.menuTree || []
 }
+
+async function loadUnboundEmployees() {
+  // 新增用户弹窗只需要“未开通账号”的员工，避免管理员手输员工 ID 时误选已绑定员工。
+  // 这个接口的过滤规则在后端服务层兜底，前端列表只是提升操作体验。
+  const data = await getUnboundEmployeesApi({ page: 1, pageSize: 100 })
+  unboundEmployees.value = data.employeeList || []
+  unboundEmployeeTotal.value = data.total || 0
+}
 async function loadApprovalTypes() {
   const data = await getApprovalTypesApi({
     page: 1,
@@ -786,6 +826,8 @@ async function loadAttendancePage() {
   myAttendance.value = myData.dailyList || []
   if (canManageAttendance.value) {
     const [rulesData, dailyData] = await Promise.all([
+      loadDepartments(),
+      ensureEmployeeOptions(),
       getAttendanceRulesApi({ page: 1, pageSize: 50 }),
       getAttendanceDailyApi({
         page: 1,
@@ -795,7 +837,7 @@ async function loadAttendancePage() {
         startDate: attendanceFilter.startDate,
         endDate: attendanceFilter.endDate
       })
-    ])
+    ]).then((results) => [results[2], results[3]])
     attendanceRules.value = rulesData.ruleList || []
     attendanceRuleTotal.value = rulesData.total || 0
     attendanceDaily.value = dailyData.dailyList || []
@@ -1078,12 +1120,21 @@ async function handleLogout() {
   showSuccess('已退出登录')
 }
 
+function openProfileDialog() {
+  profileDialogOpen.value = true
+}
+
+function closeProfileDialog() {
+  profileDialogOpen.value = false
+}
+
 async function handleChangePassword() {
   loading.value = true
   try {
     await changePasswordApi(passwordForm)
     passwordForm.oldPassword = ''
     passwordForm.newPassword = ''
+    profileDialogOpen.value = false
     showSuccess('密码修改成功')
   } catch (error) {
     showError(error)
@@ -1395,12 +1446,20 @@ function resetUserForm() {
   userForm.username = ''
   userForm.password = '123456'
   userForm.status = 'ACTIVE'
-  userForm.roleIdsText = ''
+  userForm.roleIds = []
 }
 
-function openCreateUserDialog() {
+async function openCreateUserDialog() {
   resetUserForm()
-  userDialogOpen.value = true
+  loading.value = true
+  try {
+    await loadUnboundEmployees()
+    userDialogOpen.value = true
+  } catch (error) {
+    showError(error)
+  } finally {
+    loading.value = false
+  }
 }
 
 function editUser(row) {
@@ -1409,7 +1468,7 @@ function editUser(row) {
   userForm.username = row.username
   userForm.status = row.status
   userForm.password = ''
-  userForm.roleIdsText = ''
+  userForm.roleIds = [...(row.roleIds || [])]
   userDialogOpen.value = true
 }
 
@@ -1418,16 +1477,19 @@ async function saveUser() {
   try {
     if (editingUserId.value) {
       await updateUserApi(editingUserId.value, { username: userForm.username, status: userForm.status })
-      if (userForm.roleIdsText.trim()) {
-        await assignUserRolesApi(editingUserId.value, { roleIds: parseIds(userForm.roleIdsText) })
-      }
+      await assignUserRolesApi(editingUserId.value, { roleIds: userForm.roleIds.map(Number) })
       showSuccess('用户已更新')
     } else {
+      if (!userForm.employeeId) {
+        showError(new Error('请选择要开通账号的员工'))
+        return
+      }
       await createUserApi({
         employeeId: Number(userForm.employeeId),
         username: userForm.username,
         password: userForm.password,
-        status: userForm.status
+        status: userForm.status,
+        roleIds: userForm.roleIds.map(Number)
       })
       showSuccess('用户已创建')
     }
@@ -1580,6 +1642,20 @@ function buildApprovalFlowConfig() {
   }
 }
 
+function resetApprovalFormData() {
+  approvalForm.formData = {}
+  selectedApprovalFields.value.forEach((field) => {
+    approvalForm.formData[field.key] = ''
+  })
+}
+
+function buildApprovalFormData() {
+  return selectedApprovalFields.value.reduce((data, field) => {
+    data[field.key] = approvalForm.formData[field.key] || ''
+    return data
+  }, {})
+}
+
 function resetApprovalTypeForm() {
   editingApprovalTypeId.value = null
   approvalTypeForm.typeName = ''
@@ -1667,10 +1743,10 @@ async function submitApproval() {
     await submitApprovalApi({
       typeId: Number(approvalForm.typeId),
       title: approvalForm.title,
-      formData: parseJson(approvalForm.formDataText)
+      formData: buildApprovalFormData()
     })
     approvalForm.title = ''
-    approvalForm.formDataText = '{}'
+    approvalForm.formData = {}
     approvalSubmitDialogOpen.value = false
     await Promise.all([loadApprovals(), loadDashboard(), loadTodos()])
     showSuccess('审批已提交')
@@ -1684,7 +1760,7 @@ async function submitApproval() {
 function openApprovalSubmitDialog() {
   approvalForm.typeId = ''
   approvalForm.title = ''
-  approvalForm.formDataText = '{}'
+  approvalForm.formData = {}
   approvalSubmitDialogOpen.value = true
 }
 
@@ -1718,8 +1794,9 @@ async function handleApprovalAction(action, row) {
 }
 
 async function handleTransfer(row) {
+  await ensureEmployeeOptions()
   const result = await requestPrompt('转交审批', [
-    { name: 'targetEmployeeId', label: '转交员工ID', value: '', type: 'number' },
+    { name: 'targetEmployeeId', label: '转交员工', value: '', type: 'select', options: employees.value.map((employee) => ({ value: employee.id, label: `${employee.realName}（${employee.employeeNo}）` })) },
     { name: 'comment', label: '转交意见', value: '', type: 'textarea' }
   ])
   if (!result?.targetEmployeeId) return
@@ -1754,7 +1831,7 @@ async function saveAttendanceRule() {
       workDays: attendanceRuleForm.workDays,
       workStartTime: attendanceRuleForm.workStartTime,
       workEndTime: attendanceRuleForm.workEndTime,
-      deptScope: parseJson(attendanceRuleForm.deptScopeText, []),
+      deptScope: attendanceRuleForm.deptScopeIds.map(Number),
       status: attendanceRuleForm.status
     })
     attendanceRuleDialogOpen.value = false
@@ -1773,8 +1850,10 @@ function openAttendanceRuleDialog(rule = null) {
     attendanceRuleForm.workDays = rule.workDays
     attendanceRuleForm.workStartTime = String(rule.workStartTime || '').slice(0, 5)
     attendanceRuleForm.workEndTime = String(rule.workEndTime || '').slice(0, 5)
-    attendanceRuleForm.deptScopeText = JSON.stringify(rule.deptScope || [], null, 2)
+    attendanceRuleForm.deptScopeIds = (rule.deptScope || []).map(String)
     attendanceRuleForm.status = rule.status
+  } else {
+    attendanceRuleForm.deptScopeIds = flatDepartments.value.map((dept) => String(dept.id))
   }
   attendanceRuleDialogOpen.value = true
 }
@@ -1826,9 +1905,26 @@ function resetNoticeForm() {
   noticeForm.title = ''
   noticeForm.noticeType = '公司通知'
   noticeForm.content = ''
-  noticeForm.scopeText = '[{"scopeType":"ALL","scopeId":null}]'
+  noticeForm.scopeMode = 'ALL'
+  noticeForm.scopeDeptIds = []
   noticeForm.publishAt = ''
   noticeForm.status = 'DRAFT'
+}
+
+function syncNoticeScope(scope = []) {
+  const deptScopes = scope.filter((item) => item.scopeType === 'DEPT' && item.scopeId)
+  if (!scope.length || scope.some((item) => item.scopeType === 'ALL')) {
+    noticeForm.scopeMode = 'ALL'
+    noticeForm.scopeDeptIds = []
+    return
+  }
+  noticeForm.scopeMode = 'DEPT'
+  noticeForm.scopeDeptIds = deptScopes.map((item) => String(item.scopeId))
+}
+
+function buildNoticeScope() {
+  if (noticeForm.scopeMode === 'ALL') return [{ scopeType: 'ALL', scopeId: null }]
+  return noticeForm.scopeDeptIds.map((deptId) => ({ scopeType: 'DEPT', scopeId: Number(deptId) }))
 }
 
 function openCreateNoticeDialog() {
@@ -1844,7 +1940,7 @@ async function editNotice(row) {
     noticeForm.title = detail.notice.title
     noticeForm.noticeType = detail.notice.noticeType
     noticeForm.content = detail.notice.content
-    noticeForm.scopeText = JSON.stringify(detail.scope || [], null, 2)
+    syncNoticeScope(detail.scope || [])
     noticeForm.publishAt = detail.notice.publishAt ? detail.notice.publishAt.slice(0, 16) : ''
     noticeForm.status = detail.notice.status
     noticeDialogOpen.value = true
@@ -1862,7 +1958,7 @@ async function saveNotice() {
       title: noticeForm.title,
       noticeType: noticeForm.noticeType,
       content: noticeForm.content,
-      scope: parseJson(noticeForm.scopeText, []),
+      scope: buildNoticeScope(),
       publishAt: noticeForm.publishAt ? new Date(noticeForm.publishAt).toISOString() : null,
       status: noticeForm.status
     }
@@ -2014,12 +2110,12 @@ async function createMeetingBooking() {
       subject: meetingBookingForm.subject,
       startTime: new Date(meetingBookingForm.startTime).toISOString(),
       endTime: new Date(meetingBookingForm.endTime).toISOString(),
-      participantIds: parseIds(meetingBookingForm.participantIdsText)
+      participantIds: meetingBookingForm.participantIds.map(Number)
     })
     meetingBookingForm.subject = ''
     meetingBookingForm.startTime = ''
     meetingBookingForm.endTime = ''
-    meetingBookingForm.participantIdsText = ''
+    meetingBookingForm.participantIds = []
     meetingBookingDialogOpen.value = false
     await loadMeetingPage()
     showSuccess('会议室已预订')
@@ -2030,12 +2126,13 @@ async function createMeetingBooking() {
   }
 }
 
-function openMeetingBookingDialog() {
+async function openMeetingBookingDialog() {
   meetingBookingForm.roomId = ''
   meetingBookingForm.subject = ''
   meetingBookingForm.startTime = ''
   meetingBookingForm.endTime = ''
-  meetingBookingForm.participantIdsText = ''
+  meetingBookingForm.participantIds = []
+  await ensureEmployeeOptions()
   meetingBookingDialogOpen.value = true
 }
 
@@ -2144,7 +2241,7 @@ async function removeFile(id) {
 
 function editFilePermissions(row) {
   filePermissionForm.fileId = row.id
-  filePermissionForm.permissionsText = '[{"subjectType":"ROLE","subjectId":4,"permissionType":"READ"}]'
+  filePermissionForm.roleIds = []
   filePermissionDialogOpen.value = true
 }
 
@@ -2152,7 +2249,11 @@ async function saveFilePermissions() {
   loading.value = true
   try {
     await saveFilePermissionsApi(filePermissionForm.fileId, {
-      permissions: parseJson(filePermissionForm.permissionsText, [])
+      permissions: filePermissionForm.roleIds.map((roleId) => ({
+        subjectType: 'ROLE',
+        subjectId: Number(roleId),
+        permissionType: 'READ'
+      }))
     })
     filePermissionDialogOpen.value = false
     showSuccess('文件授权已保存')
@@ -2184,12 +2285,13 @@ function resetAssetForm() {
   assetForm.responsibleEmployeeId = ''
 }
 
-function openCreateAssetDialog() {
+async function openCreateAssetDialog() {
   resetAssetForm()
+  await Promise.all([loadDepartments(), ensureEmployeeOptions()])
   assetDialogOpen.value = true
 }
 
-function editAsset(row) {
+async function editAsset(row) {
   editingAssetId.value = row.id
   assetForm.assetNo = row.assetNo
   assetForm.assetName = row.assetName
@@ -2197,6 +2299,7 @@ function editAsset(row) {
   assetForm.status = row.status
   assetForm.deptId = row.deptId || ''
   assetForm.responsibleEmployeeId = row.responsibleEmployeeId || ''
+  await Promise.all([loadDepartments(), ensureEmployeeOptions()])
   assetDialogOpen.value = true
 }
 
@@ -2246,19 +2349,20 @@ async function showAssetDetail(id) {
   }
 }
 
-function openAssetActionDialog(action, row) {
+async function openAssetActionDialog(action, row) {
   assetActionForm.action = action
   assetActionForm.assetId = row.id
   assetActionForm.assetName = row.assetName
   assetActionForm.employeeId = action === 'assign' ? row.responsibleEmployeeId || '' : ''
   assetActionForm.deptId = action === 'assign' ? row.deptId || '' : ''
   assetActionForm.reason = ''
+  await Promise.all([loadDepartments(), ensureEmployeeOptions()])
   assetActionDialogOpen.value = true
 }
 
 async function submitAssetAction() {
   if (assetActionForm.action === 'assign' && !assetActionForm.employeeId) {
-    showError(new Error('请输入领用员工ID'))
+    showError(new Error('请选择领用员工'))
     return
   }
   loading.value = true
@@ -2282,9 +2386,10 @@ async function submitAssetAction() {
   }
 }
 
-function openAssetCheckDialog() {
+async function openAssetCheckDialog() {
   assetCheckForm.checkName = ''
   assetCheckForm.deptId = ''
+  await loadDepartments()
   assetCheckDialogOpen.value = true
 }
 
@@ -2625,7 +2730,10 @@ onMounted(async () => {
             <h2>{{ pageTitle }}</h2>
             <p>当前角色：{{ roles.map((role) => role.roleName).join('、') || '暂无角色' }}</p>
           </div>
-          <button class="ghost" @click="handleLogout">退出</button>
+          <div class="topbar-actions">
+            <button class="ghost" @click="openProfileDialog">个人信息</button>
+            <button class="ghost" @click="handleLogout">退出</button>
+          </div>
         </header>
 
         <p v-if="errorMessage" class="message error">{{ errorMessage }}</p>
@@ -2680,35 +2788,6 @@ onMounted(async () => {
                 <span>{{ notice.noticeType }} · {{ formatShortDateTime(notice.publishAt) }}</span>
               </li>
             </ul>
-          </article>
-
-          <article class="panel">
-            <h3>账号信息</h3>
-            <dl class="profile">
-              <dt>工号</dt>
-              <dd>{{ user.employeeNo }}</dd>
-              <dt>手机号</dt>
-              <dd>{{ user.mobile }}</dd>
-              <dt>邮箱</dt>
-              <dd>{{ user.email || '-' }}</dd>
-              <dt>入职日期</dt>
-              <dd>{{ user.entryDate }}</dd>
-            </dl>
-          </article>
-
-          <article class="panel">
-            <h3>修改密码</h3>
-            <form class="form compact" @submit.prevent="handleChangePassword">
-              <label>
-                <span>旧密码</span>
-                <input v-model="passwordForm.oldPassword" type="password" />
-              </label>
-              <label>
-                <span>新密码</span>
-                <input v-model="passwordForm.newPassword" type="password" />
-              </label>
-              <button class="primary" :disabled="loading">保存</button>
-            </form>
           </article>
           </section>
         </template>
@@ -2870,10 +2949,10 @@ onMounted(async () => {
                 </div>
               </div>
               <table class="data-table">
-                <thead><tr><th>ID</th><th>员工ID</th><th>账号</th><th>状态</th><th>操作</th></tr></thead>
+                <thead><tr><th>ID</th><th>员工ID</th><th>账号</th><th>角色</th><th>状态</th><th>操作</th></tr></thead>
                 <tbody>
                   <tr v-for="row in sysUsers" :key="row.id">
-                    <td>{{ row.id }}</td><td>{{ row.employeeId }}</td><td>{{ row.username }}</td><td>{{ row.status }}</td>
+                    <td>{{ row.id }}</td><td>{{ row.employeeId }}</td><td>{{ row.username }}</td><td>{{ roleNames(row.roleIds) }}</td><td>{{ row.status }}</td>
                     <td class="actions">
                       <button class="text" @click="editUser(row)">编辑</button>
                       <button class="text" @click="resetPassword(row)">重置密码</button>
@@ -3068,19 +3147,27 @@ onMounted(async () => {
               <div class="panel-head">
                 <h3>考勤统计</h3>
                 <div class="toolbar">
-                  <input v-model="attendanceFilter.deptId" placeholder="部门ID" />
-                  <input v-model="attendanceFilter.employeeId" placeholder="员工ID" />
+                  <select v-model="attendanceFilter.deptId">
+                    <option value="">全部部门</option>
+                    <option v-for="dept in flatDepartments" :key="dept.id" :value="dept.id">{{ dept.deptName }}</option>
+                  </select>
+                  <select v-model="attendanceFilter.employeeId">
+                    <option value="">全部员工</option>
+                    <option v-for="employee in employees" :key="employee.id" :value="employee.id">
+                      {{ employee.realName }}（{{ employee.employeeNo }}）
+                    </option>
+                  </select>
                   <input v-model="attendanceFilter.startDate" class="date-input" type="date" aria-label="考勤开始日期" />
                   <input v-model="attendanceFilter.endDate" class="date-input" type="date" aria-label="考勤结束日期" />
                   <button class="ghost" @click="searchAttendance">查询</button>
                 </div>
               </div>
               <table class="data-table">
-                <thead><tr><th>员工ID</th><th>部门ID</th><th>日期</th><th>上班</th><th>下班</th><th>状态</th><th>操作</th></tr></thead>
+                <thead><tr><th>员工</th><th>部门</th><th>日期</th><th>上班</th><th>下班</th><th>状态</th><th>操作</th></tr></thead>
                 <tbody>
                   <tr v-for="row in attendanceDaily" :key="row.id">
-                    <td>{{ row.employeeId }}</td>
-                    <td>{{ row.deptId }}</td>
+                    <td>{{ employeeName(row.employeeId) }}</td>
+                    <td>{{ departmentName(row.deptId) }}</td>
                     <td><span class="date-text">{{ formatDate(row.attendanceDate) }}</span></td>
                     <td><span class="time-chip">{{ formatClock(row.onDutyTime) }}</span></td>
                     <td><span class="time-chip">{{ formatClock(row.offDutyTime) }}</span></td>
@@ -3296,7 +3383,10 @@ onMounted(async () => {
                 <div class="toolbar">
                   <input v-model="assetFilter.keyword" placeholder="编号/名称" />
                   <input v-model="assetFilter.assetType" placeholder="类型" />
-                  <input v-model="assetFilter.deptId" placeholder="部门ID" />
+                  <select v-model="assetFilter.deptId">
+                    <option value="">全部部门</option>
+                    <option v-for="dept in flatDepartments" :key="dept.id" :value="dept.id">{{ dept.deptName }}</option>
+                  </select>
                   <select v-model="assetFilter.status">
                     <option value="">全部状态</option>
                     <option value="IDLE">闲置</option>
@@ -3337,7 +3427,10 @@ onMounted(async () => {
               <div class="panel-head">
                 <h3>盘点列表</h3>
                 <div class="toolbar">
-                  <input v-model="assetCheckFilter.deptId" placeholder="部门ID" />
+                  <select v-model="assetCheckFilter.deptId">
+                    <option value="">全部部门</option>
+                    <option v-for="dept in flatDepartments" :key="dept.id" :value="dept.id">{{ dept.deptName }}</option>
+                  </select>
                   <select v-model="assetCheckFilter.status">
                     <option value="">全部状态</option>
                     <option value="PROCESSING">盘点中</option>
@@ -3373,11 +3466,17 @@ onMounted(async () => {
               <button class="ghost" @click="searchReports">刷新</button>
             </div>
             <div class="toolbar report-filter">
-              <input v-model="reportFilter.deptId" placeholder="部门ID" />
+              <select v-model="reportFilter.deptId">
+                <option value="">全部部门</option>
+                <option v-for="dept in flatDepartments" :key="dept.id" :value="dept.id">{{ dept.deptName }}</option>
+              </select>
               <input v-model="reportFilter.month" class="date-input month-input" type="month" aria-label="报表月份" />
               <input v-model="reportFilter.startDate" class="date-input" type="date" aria-label="报表开始日期" />
               <input v-model="reportFilter.endDate" class="date-input" type="date" aria-label="报表结束日期" />
-              <input v-model="reportFilter.typeId" placeholder="审批类型ID" />
+              <select v-model="reportFilter.typeId">
+                <option value="">全部审批类型</option>
+                <option v-for="type in approvalTypes" :key="type.id" :value="type.id">{{ type.typeName }}</option>
+              </select>
               <input v-model="reportFilter.assetType" placeholder="资产类型" />
             </div>
           </section>
@@ -3599,6 +3698,51 @@ onMounted(async () => {
       </section>
     </section>
 
+    <div v-if="profileDialogOpen" class="modal-backdrop" role="presentation" @click.self="closeProfileDialog">
+      <section class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title">
+        <div class="modal-head">
+          <h3 id="profile-dialog-title">个人信息</h3>
+          <button class="ghost" type="button" @click="closeProfileDialog">关闭</button>
+        </div>
+        <div class="profile-dialog-body">
+          <section>
+            <h4>账号信息</h4>
+            <dl class="profile">
+              <dt>姓名</dt>
+              <dd>{{ user?.realName || '-' }}</dd>
+              <dt>账号</dt>
+              <dd>{{ user?.username || '-' }}</dd>
+              <dt>工号</dt>
+              <dd>{{ user?.employeeNo || '-' }}</dd>
+              <dt>手机号</dt>
+              <dd>{{ user?.mobile || '-' }}</dd>
+              <dt>邮箱</dt>
+              <dd>{{ user?.email || '-' }}</dd>
+              <dt>入职日期</dt>
+              <dd>{{ user?.entryDate || '-' }}</dd>
+            </dl>
+          </section>
+          <section>
+            <h4>修改密码</h4>
+            <form class="form compact" @submit.prevent="handleChangePassword">
+              <label>
+                <span>旧密码</span>
+                <input v-model="passwordForm.oldPassword" type="password" autocomplete="current-password" />
+              </label>
+              <label>
+                <span>新密码</span>
+                <input v-model="passwordForm.newPassword" type="password" autocomplete="new-password" />
+              </label>
+              <div class="modal-actions">
+                <button class="ghost" type="button" @click="closeProfileDialog">取消</button>
+                <button class="primary" :disabled="loading">保存密码</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      </section>
+    </div>
+
     <div v-if="departmentDialogOpen" class="modal-backdrop" role="presentation" @click.self="departmentDialogOpen = false">
       <section class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="department-dialog-title">
         <div class="modal-head">
@@ -3750,9 +3894,23 @@ onMounted(async () => {
         </div>
         <form class="form compact" @submit.prevent="saveUser">
           <label>
-            <span>员工ID</span>
-            <input v-model="userForm.employeeId" :disabled="Boolean(editingUserId)" type="number" />
+            <span>{{ editingUserId ? '绑定员工' : '选择员工' }}</span>
+            <input
+              v-if="editingUserId"
+              v-model="userForm.employeeId"
+              disabled
+              type="number"
+            />
+            <select v-else v-model="userForm.employeeId">
+              <option value="">请选择未开通账号的员工</option>
+              <option v-for="employee in unboundEmployees" :key="employee.id" :value="employee.id">
+                {{ employee.realName }} / {{ employee.employeeNo }} / {{ departmentName(employee.deptId) }}
+              </option>
+            </select>
           </label>
+          <p v-if="!editingUserId" class="muted">
+            仅显示在职且未绑定登录账号的员工，共 {{ unboundEmployeeTotal }} 人。
+          </p>
           <label>
             <span>账号</span>
             <input v-model="userForm.username" autocomplete="username" />
@@ -3769,10 +3927,15 @@ onMounted(async () => {
               <option value="DISABLED">停用</option>
             </select>
           </label>
-          <label v-if="editingUserId">
-            <span>角色ID</span>
-            <input v-model="userForm.roleIdsText" placeholder="多个用英文逗号分隔" />
-          </label>
+          <div class="form-section">
+            <div class="section-title">角色授权</div>
+            <p class="muted">选择用户所属角色，用户会通过角色获得对应菜单和功能权限。</p>
+            <label v-for="role in sysRoles" :key="role.id" class="checkbox-row">
+              <input v-model="userForm.roleIds" type="checkbox" :value="role.id" />
+              <span>{{ role.roleName }}（{{ role.roleCode }}）</span>
+              <small>{{ displayValue(role.dataScope) }}</small>
+            </label>
+          </div>
           <div class="modal-actions">
             <button class="ghost" type="button" @click="userDialogOpen = false">取消</button>
             <button class="primary" :disabled="loading">{{ editingUserId ? '保存用户' : '创建用户' }}</button>
@@ -3896,7 +4059,7 @@ onMounted(async () => {
         <form class="form compact" @submit.prevent="submitApproval">
           <label>
             <span>审批类型</span>
-            <select v-model="approvalForm.typeId">
+            <select v-model="approvalForm.typeId" @change="resetApprovalFormData">
               <option value="">请选择</option>
               <option v-for="type in approvalTypes" :key="type.id" :value="type.id">{{ type.typeName }}</option>
             </select>
@@ -3905,10 +4068,28 @@ onMounted(async () => {
             <span>标题</span>
             <input v-model="approvalForm.title" autocomplete="off" />
           </label>
-          <label>
-            <span>申请数据 JSON</span>
-            <textarea v-model="approvalForm.formDataText"></textarea>
-          </label>
+          <div v-if="selectedApprovalFields.length" class="form-section">
+            <div class="section-title">申请信息</div>
+            <label v-for="field in selectedApprovalFields" :key="field.key">
+              <span>{{ field.label }}</span>
+              <input
+                v-if="field.key === 'startTime' || field.key === 'endTime'"
+                v-model="approvalForm.formData[field.key]"
+                class="date-input datetime-input"
+                type="datetime-local"
+              />
+              <input
+                v-else-if="field.key === 'amount'"
+                v-model="approvalForm.formData[field.key]"
+                min="0"
+                step="0.01"
+                type="number"
+              />
+              <textarea v-else-if="field.key === 'reason' || field.key === 'remark'" v-model="approvalForm.formData[field.key]"></textarea>
+              <input v-else v-model="approvalForm.formData[field.key]" autocomplete="off" />
+            </label>
+          </div>
+          <p v-else class="muted">请选择审批类型后填写申请信息。</p>
           <div class="modal-actions">
             <button class="ghost" type="button" @click="approvalSubmitDialogOpen = false">取消</button>
             <button class="primary" :disabled="loading">提交审批</button>
@@ -3940,10 +4121,15 @@ onMounted(async () => {
             <span>下班时间</span>
             <input v-model="attendanceRuleForm.workEndTime" class="date-input time-input" type="time" />
           </label>
-          <label>
-            <span>适用部门 JSON</span>
-            <textarea v-model="attendanceRuleForm.deptScopeText"></textarea>
-          </label>
+          <fieldset class="field-picker">
+            <legend>适用部门</legend>
+            <p class="field-hint">勾选该考勤规则覆盖的部门。</p>
+            <label v-for="dept in flatDepartments" :key="dept.id" class="checkbox-row">
+              <input v-model="attendanceRuleForm.deptScopeIds" type="checkbox" :value="String(dept.id)" />
+              <span>{{ dept.deptName }}</span>
+              <small>{{ dept.deptCode }}</small>
+            </label>
+          </fieldset>
           <label>
             <span>状态</span>
             <select v-model="attendanceRuleForm.status">
@@ -3979,9 +4165,20 @@ onMounted(async () => {
             <textarea v-model="noticeForm.content"></textarea>
           </label>
           <label>
-            <span>范围 JSON</span>
-            <textarea v-model="noticeForm.scopeText"></textarea>
+            <span>发布范围</span>
+            <select v-model="noticeForm.scopeMode">
+              <option value="ALL">全员可见</option>
+              <option value="DEPT">指定部门</option>
+            </select>
           </label>
+          <fieldset v-if="noticeForm.scopeMode === 'DEPT'" class="field-picker">
+            <legend>可见部门</legend>
+            <label v-for="dept in flatDepartments" :key="dept.id" class="checkbox-row">
+              <input v-model="noticeForm.scopeDeptIds" type="checkbox" :value="String(dept.id)" />
+              <span>{{ dept.deptName }}</span>
+              <small>{{ dept.deptCode }}</small>
+            </label>
+          </fieldset>
           <label>
             <span>发布时间</span>
             <input v-model="noticeForm.publishAt" class="date-input datetime-input" type="datetime-local" />
@@ -4071,10 +4268,14 @@ onMounted(async () => {
             <span>结束时间</span>
             <input v-model="meetingBookingForm.endTime" class="date-input datetime-input" type="datetime-local" />
           </label>
-          <label>
-            <span>参会人ID</span>
-            <input v-model="meetingBookingForm.participantIdsText" placeholder="多个用英文逗号分隔" />
-          </label>
+          <fieldset class="field-picker">
+            <legend>参会人员</legend>
+            <label v-for="employee in employees" :key="employee.id" class="checkbox-row">
+              <input v-model="meetingBookingForm.participantIds" type="checkbox" :value="String(employee.id)" />
+              <span>{{ employee.realName }}</span>
+              <small>{{ employee.employeeNo }}</small>
+            </label>
+          </fieldset>
           <div class="modal-actions">
             <button class="ghost" type="button" @click="meetingBookingDialogOpen = false">取消</button>
             <button class="primary" :disabled="loading">提交预订</button>
@@ -4119,13 +4320,20 @@ onMounted(async () => {
         </div>
         <form class="form compact" @submit.prevent="saveFilePermissions">
           <label>
-            <span>文件ID</span>
-            <input v-model="filePermissionForm.fileId" type="number" />
+            <span>文件</span>
+            <select v-model="filePermissionForm.fileId">
+              <option value="">请选择</option>
+              <option v-for="file in files" :key="file.id" :value="file.id">{{ file.fileName }}</option>
+            </select>
           </label>
-          <label>
-            <span>授权 JSON</span>
-            <textarea v-model="filePermissionForm.permissionsText"></textarea>
-          </label>
+          <fieldset class="field-picker">
+            <legend>可访问角色</legend>
+            <label v-for="role in sysRoles" :key="role.id" class="checkbox-row">
+              <input v-model="filePermissionForm.roleIds" type="checkbox" :value="String(role.id)" />
+              <span>{{ role.roleName }}</span>
+              <small>{{ role.roleCode }}</small>
+            </label>
+          </fieldset>
           <div class="modal-actions">
             <button class="ghost" type="button" @click="filePermissionDialogOpen = false">取消</button>
             <button class="primary" :disabled="loading">保存授权</button>
@@ -4211,12 +4419,20 @@ onMounted(async () => {
             <input v-model="assetForm.assetType" autocomplete="off" />
           </label>
           <label>
-            <span>部门ID</span>
-            <input v-model="assetForm.deptId" type="number" />
+            <span>所属部门</span>
+            <select v-model="assetForm.deptId">
+              <option value="">请选择</option>
+              <option v-for="dept in flatDepartments" :key="dept.id" :value="dept.id">{{ dept.deptName }}</option>
+            </select>
           </label>
           <label v-if="editingAssetId">
-            <span>责任人ID</span>
-            <input v-model="assetForm.responsibleEmployeeId" type="number" />
+            <span>责任人</span>
+            <select v-model="assetForm.responsibleEmployeeId">
+              <option value="">未分配</option>
+              <option v-for="employee in employees" :key="employee.id" :value="employee.id">
+                {{ employee.realName }}（{{ employee.employeeNo }}）
+              </option>
+            </select>
           </label>
           <label>
             <span>状态</span>
@@ -4373,6 +4589,12 @@ onMounted(async () => {
           <label v-for="field in promptDialogFields" :key="field.name">
             <span>{{ field.label }}</span>
             <textarea v-if="field.type === 'textarea'" v-model="field.value"></textarea>
+            <select v-else-if="field.type === 'select'" v-model="field.value">
+              <option value="">请选择</option>
+              <option v-for="option in field.options || []" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </option>
+            </select>
             <input v-else v-model="field.value" :type="field.type || 'text'" />
           </label>
           <div class="modal-actions">
@@ -4395,12 +4617,20 @@ onMounted(async () => {
             <input :value="assetActionForm.assetName" readonly />
           </label>
           <label v-if="assetActionForm.action === 'assign'">
-            <span>领用员工ID</span>
-            <input v-model="assetActionForm.employeeId" type="number" />
+            <span>领用员工</span>
+            <select v-model="assetActionForm.employeeId">
+              <option value="">请选择</option>
+              <option v-for="employee in employees" :key="employee.id" :value="employee.id">
+                {{ employee.realName }}（{{ employee.employeeNo }}）
+              </option>
+            </select>
           </label>
           <label v-if="assetActionForm.action === 'assign'">
-            <span>部门ID</span>
-            <input v-model="assetActionForm.deptId" type="number" />
+            <span>领用部门</span>
+            <select v-model="assetActionForm.deptId">
+              <option value="">请选择</option>
+              <option v-for="dept in flatDepartments" :key="dept.id" :value="dept.id">{{ dept.deptName }}</option>
+            </select>
           </label>
           <label>
             <span>原因</span>
@@ -4426,8 +4656,11 @@ onMounted(async () => {
             <input v-model="assetCheckForm.checkName" autocomplete="off" />
           </label>
           <label>
-            <span>部门ID</span>
-            <input v-model="assetCheckForm.deptId" type="number" />
+            <span>盘点部门</span>
+            <select v-model="assetCheckForm.deptId">
+              <option value="">请选择</option>
+              <option v-for="dept in flatDepartments" :key="dept.id" :value="dept.id">{{ dept.deptName }}</option>
+            </select>
           </label>
           <div class="modal-actions">
             <button class="ghost" type="button" @click="assetCheckDialogOpen = false">取消</button>

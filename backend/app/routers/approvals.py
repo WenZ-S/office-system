@@ -132,10 +132,10 @@ def todo_approvals_api(
 @router.get("/api/approvals/{approval_id}", response_model=ApprovalDetailResponse)
 def approval_detail_api(
     approval_id: int,
-    _: SysUser = Depends(get_current_user),
+    current_user: SysUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ApprovalDetailResponse:
-    return get_approval_detail(db, approval_id)
+    return get_approval_detail(db, approval_id, current_user)
 
 
 @router.post("/api/approvals/{approval_id}/approve", response_model=SuccessResponse)

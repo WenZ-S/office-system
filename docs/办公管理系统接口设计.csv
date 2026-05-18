@@ -21,8 +21,9 @@
 员工,员工离职,PUT,/api/employees/{id}/resign,id;leaveDate,成功状态,org_employee;sys_user,ADMIN;HR_ADMIN,employee:resign,ALL,403/404
 员工,导入员工,POST,/api/employees/import,file,importResult,org_employee,ADMIN;HR_ADMIN,employee:import,ALL,403
 员工,导出员工,GET,/api/employees/export,keyword;deptId;status,file,org_employee,ADMIN;HR_ADMIN,employee:export,ALL,403
-权限,用户列表,GET,/api/users,keyword;status;page;pageSize,userList;total,sys_user,ADMIN,user:list,ALL,403
-权限,创建用户,POST,/api/users,employeeId;username;password;status,user,sys_user,ADMIN,user:create,ALL,403
+权限,用户列表,GET,/api/users,keyword;status;page;pageSize,userList(roleIds);total,sys_user;sys_user_role,ADMIN,user:list,ALL,403
+权限,未绑定账号员工列表,GET,/api/users/unbound-employees,keyword;page;pageSize,employeeList;total,org_employee;sys_user,ADMIN,user:create,ALL,403
+权限,创建用户,POST,/api/users,employeeId;username;password;status;roleIds,user(roleIds),sys_user;sys_user_role,ADMIN,user:create,ALL,403
 权限,编辑用户,PUT,/api/users/{id},id;username;status,user,sys_user,ADMIN,user:update,ALL,403
 权限,重置密码,PUT,/api/users/{id}/password,id;password,成功状态,sys_user,ADMIN,user:reset-password,ALL,403
 权限,角色列表,GET,/api/roles,keyword;status;page;pageSize,roleList;total,sys_role,ADMIN,role:list,ALL,403
@@ -51,12 +52,12 @@
 考勤,我的考勤,GET,/api/attendance/my,month,dailyList,attendance_daily,全部登录用户,attendance:mine,SELF,401
 考勤,考勤统计,GET,/api/attendance/daily,deptId;employeeId;startDate;endDate;page;pageSize,dailyList;total,attendance_daily,ADMIN;HR_ADMIN,attendance:daily,ALL,403
 考勤,修正考勤,PUT,/api/attendance/daily/{id}/correct,id;status;reason,daily,attendance_daily,ADMIN;HR_ADMIN,attendance:correct,ALL,403/404
-公告,公告列表,GET,/api/notices,keyword;status;noticeType;page;pageSize,noticeList;total,notice_announcement,全部登录用户,notice:read,授权范围,401
+公告,公告列表,GET,/api/notices,keyword;status;noticeType;page;pageSize,noticeList;total,notice_announcement;notice_scope,全部登录用户,notice:read,授权范围,401
 公告,公告详情,GET,/api/notices/{id},id,notice,notice_announcement;notice_scope,全部登录用户,notice:view,授权范围,401/403/404
 公告,新增公告,POST,/api/notices,title;noticeType;content;scope;publishAt;status,notice,notice_announcement;notice_scope,ADMIN;HR_ADMIN,notice:create,ALL,403
 公告,编辑公告,PUT,/api/notices/{id},id;title;content;scope;publishAt;status,notice,notice_announcement;notice_scope,ADMIN;HR_ADMIN,notice:update,ALL,403/404
 公告,删除公告,DELETE,/api/notices/{id},id,成功状态,notice_announcement,ADMIN;HR_ADMIN,notice:delete,ALL,403/404
-公告,确认已读,POST,/api/notices/{id}/read,id,成功状态,notice_read_record,全部登录用户,notice:read-confirm,SELF,401/404
+公告,确认已读,POST,/api/notices/{id}/read,id,成功状态,notice_read_record;notice_scope,全部登录用户,notice:read-confirm,授权范围,401/403/404
 会议室,会议室列表,GET,/api/meeting/rooms,keyword;status;page;pageSize,roomList;total,meeting_room,全部登录用户,meeting:booking,ALL,401
 会议室,新增会议室,POST,/api/meeting/rooms,roomName;roomCode;location;capacity;equipment;status,room,meeting_room,ADMIN;HR_ADMIN,meeting:create,ALL,403
 会议室,编辑会议室,PUT,/api/meeting/rooms/{id},id;roomName;location;capacity;equipment;status,room,meeting_room,ADMIN;HR_ADMIN,meeting:update,ALL,403/404
@@ -66,7 +67,7 @@
 会议室,取消预订,PUT,/api/meeting/bookings/{id}/cancel,id;cancelReason,成功状态,meeting_booking,预订人或ADMIN;HR_ADMIN,meeting:cancel,SELF或ALL,403/404
 文件,文件夹树,GET,/api/files/folders/tree,无,folderTree,file_folder,全部登录用户,file:mine,授权范围,401
 文件,新建文件夹,POST,/api/files/folders,parentId;folderName,folder,file_folder,全部登录用户,file:create-folder,SELF,401
-文件,文件列表,GET,/api/files,folderId;keyword;page;pageSize,fileList;total,file_info,全部登录用户,file:mine,SELF或授权范围,401
+文件,文件列表,GET,/api/files,folderId;keyword;page;pageSize,fileList;total,file_info;file_permission,全部登录用户,file:mine,SELF或授权范围,401
 文件,上传文件,POST,/api/files/upload,folderId;file,fileInfo,file_info;file_version,全部登录用户,file:upload,SELF,401
 文件,下载文件,GET,/api/files/{id}/download,id,file,file_info,全部登录用户,file:download,授权范围,401/403/404
 文件,删除文件,DELETE,/api/files/{id},id,成功状态,file_info,文件所有者或ADMIN;HR_ADMIN,file:delete,SELF或ALL,403/404

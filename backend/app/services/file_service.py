@@ -5,10 +5,11 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.models.entities import FileFolder, FileInfo, FilePermission, FileVersion
+from app.deps import get_current_role_codes
+from app.models.entities import FileFolder, FileInfo, FilePermission, FileVersion, OrgEmployee, SysUser, SysUserRole
 from app.schemas.file import FileListResponse, FilePermissionPayload, FileResponse, FolderCreate, FolderResponse, FolderTreeNode, FolderTreeResponse
 
 UPLOAD_ROOT = Path(__file__).resolve().parents[2] / "uploads"
@@ -27,6 +28,84 @@ def _file_response(row: FileInfo) -> FileResponse:
         storagePath=row.storage_path,
         ownerId=row.owner_id,
         status=row.status,
+    )
+
+
+def _employee_dept_id(db: Session, employee_id: int) -> int | None:
+    employee = db.get(OrgEmployee, employee_id)
+    if not employee or employee.deleted != 0:
+        return None
+    return employee.dept_id
+
+
+def _file_permission_conditions(file_id, folder_id, current_user: SysUser, role_ids: list[int], dept_id: int | None):
+    subjects = [
+        (FilePermission.subject_type == "USER") & (FilePermission.subject_id == current_user.employee_id),
+    ]
+    if role_ids:
+        subjects.append((FilePermission.subject_type == "ROLE") & (FilePermission.subject_id.in_(role_ids)))
+    if dept_id is not None:
+        subjects.append((FilePermission.subject_type == "DEPT") & (FilePermission.subject_id == dept_id))
+
+    target_filter = (FilePermission.target_type == "FILE") & (FilePermission.target_id == file_id)
+    if folder_id is not None:
+        target_filter = or_(target_filter, (FilePermission.target_type == "FOLDER") & (FilePermission.target_id == folder_id))
+
+    return target_filter, or_(*subjects)
+
+
+def _has_file_permission(db: Session, file_info: FileInfo, current_user: SysUser, allow_write: bool = False) -> bool:
+    role_codes = get_current_role_codes(current_user, db)
+    if role_codes.intersection({"ADMIN", "HR_ADMIN"}):
+        return True
+    if file_info.owner_id == current_user.employee_id:
+        return True
+
+    # 文件授权面向员工、角色、部门。角色 ID 从用户角色表读取，部门从员工档案读取，避免信任前端传参。
+    user_role_ids = list(db.scalars(select(SysUserRole.role_id).where(SysUserRole.user_id == current_user.id)).all())
+    dept_id = _employee_dept_id(db, current_user.employee_id)
+    target_filter, subject_filter = _file_permission_conditions(file_info.id, file_info.folder_id, current_user, user_role_ids, dept_id)
+    permission_types = ["WRITE"] if allow_write else ["READ", "WRITE"]
+    permission_exists = db.scalar(
+        select(FilePermission.id).where(
+            target_filter,
+            subject_filter,
+            FilePermission.permission_type.in_(permission_types),
+        )
+    )
+    return bool(permission_exists)
+
+
+def _visible_file_ids_stmt(db: Session, current_user: SysUser):
+    role_codes = get_current_role_codes(current_user, db)
+    if role_codes.intersection({"ADMIN", "HR_ADMIN"}):
+        return None
+
+    user_role_ids = list(db.scalars(select(SysUserRole.role_id).where(SysUserRole.user_id == current_user.id)).all())
+    dept_id = _employee_dept_id(db, current_user.employee_id)
+    subjects = [
+        (FilePermission.subject_type == "USER") & (FilePermission.subject_id == current_user.employee_id),
+    ]
+    if user_role_ids:
+        subjects.append((FilePermission.subject_type == "ROLE") & (FilePermission.subject_id.in_(user_role_ids)))
+    if dept_id is not None:
+        subjects.append((FilePermission.subject_type == "DEPT") & (FilePermission.subject_id == dept_id))
+
+    direct_file_ids = select(FilePermission.target_id).where(
+        FilePermission.target_type == "FILE",
+        FilePermission.permission_type.in_(["READ", "WRITE"]),
+        or_(*subjects),
+    )
+    folder_ids = select(FilePermission.target_id).where(
+        FilePermission.target_type == "FOLDER",
+        FilePermission.permission_type.in_(["READ", "WRITE"]),
+        or_(*subjects),
+    )
+    folder_file_ids = select(FileInfo.id).where(FileInfo.folder_id.in_(folder_ids))
+    return or_(
+        FileInfo.owner_id == current_user.employee_id,
+        FileInfo.id.in_(direct_file_ids),
+        FileInfo.id.in_(folder_file_ids),
     )
 
 
@@ -67,8 +146,18 @@ def create_folder(db: Session, payload: FolderCreate, owner_id: int) -> FolderRe
     return _folder_response(folder)
 
 
-def get_files(db: Session, folder_id: int | None, keyword: str | None, page: int, page_size: int) -> FileListResponse:
+def get_files(
+    db: Session,
+    folder_id: int | None,
+    keyword: str | None,
+    page: int,
+    page_size: int,
+    current_user: SysUser,
+) -> FileListResponse:
     conditions = [FileInfo.deleted == 0, FileInfo.status == "ACTIVE"]
+    visible_condition = _visible_file_ids_stmt(db, current_user)
+    if visible_condition is not None:
+        conditions.append(visible_condition)
     if folder_id is not None:
         conditions.append(FileInfo.folder_id == folder_id)
     if keyword:
@@ -115,19 +204,24 @@ def save_upload(db: Session, folder_id: int, upload_file: UploadFile, owner_id: 
     return _file_response(file_info)
 
 
-def get_download_file(db: Session, file_id: int) -> FileInfo:
+def get_download_file(db: Session, file_id: int, current_user: SysUser) -> FileInfo:
     file_info = db.get(FileInfo, file_id)
     if not file_info or file_info.deleted != 0 or file_info.status != "ACTIVE":
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="文件不存在")
+    if not _has_file_permission(db, file_info, current_user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权下载该文件")
     if not Path(file_info.storage_path).exists():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="文件存储不存在")
     return file_info
 
 
-def delete_file(db: Session, file_id: int) -> None:
+def delete_file(db: Session, file_id: int, current_user: SysUser) -> None:
     file_info = db.get(FileInfo, file_id)
     if not file_info or file_info.deleted != 0:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="文件不存在")
+    role_codes = get_current_role_codes(current_user, db)
+    if file_info.owner_id != current_user.employee_id and not role_codes.intersection({"ADMIN", "HR_ADMIN"}):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权删除该文件")
     file_info.status = "RECYCLED"
     file_info.deleted = 1
     db.commit()

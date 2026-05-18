@@ -14,6 +14,10 @@ export function getUsersApi(params) {
   return request(`/api/users?${toQuery(params)}`)
 }
 
+export function getUnboundEmployeesApi(params) {
+  return request(`/api/users/unbound-employees?${toQuery(params)}`)
+}
+
 export function createUserApi(payload) {
   return request('/api/users', { method: 'POST', body: JSON.stringify(payload) })
 }

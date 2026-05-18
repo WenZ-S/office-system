@@ -13,6 +13,7 @@ from app.schemas.permission import (
     RoleMenuAssign,
     RoleResponse,
     RoleUpdate,
+    UnboundEmployeeListResponse,
     UserCreate,
     UserListResponse,
     UserPasswordReset,
@@ -28,6 +29,7 @@ from app.services.permission_service import (
     delete_role,
     get_menu_tree,
     get_roles,
+    get_unbound_employees,
     get_users,
     reset_user_password,
     update_role,
@@ -49,6 +51,19 @@ def list_users_api(
     return get_users(db, keyword, status_value, page, page_size)
 
 
+@router.get("/api/users/unbound-employees", response_model=UnboundEmployeeListResponse)
+def list_unbound_employees_api(
+    keyword: str | None = None,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=100, alias="pageSize", ge=1, le=200),
+    _: SysUser = Depends(require_roles("ADMIN")),
+    db: Session = Depends(get_db),
+) -> UnboundEmployeeListResponse:
+    # response_model 会把服务层返回的 Pydantic 对象序列化为前端需要的 JSON。
+    # 这里仍然加 ADMIN 权限，因为“查看哪些员工未开通账号”属于权限管理能力。
+    return get_unbound_employees(db, keyword, page, page_size)
+
+
 @router.post("/api/users", response_model=UserResponse)
 def create_user_api(
     payload: UserCreate,
@@ -58,7 +73,7 @@ def create_user_api(
     return create_user(db, payload)
 
 
-@router.put("/api/users/{user_id}", response_model=UserResponse)
+@router.put("/api/users/{user_id:int}", response_model=UserResponse)
 def update_user_api(
     user_id: int,
     payload: UserUpdate,
@@ -68,7 +83,7 @@ def update_user_api(
     return update_user(db, user_id, payload)
 
 
-@router.put("/api/users/{user_id}/password", response_model=SuccessResponse)
+@router.put("/api/users/{user_id:int}/password", response_model=SuccessResponse)
 def reset_password_api(
     user_id: int,
     payload: UserPasswordReset,
@@ -79,7 +94,7 @@ def reset_password_api(
     return SuccessResponse()
 
 
-@router.put("/api/users/{user_id}/roles", response_model=SuccessResponse)
+@router.put("/api/users/{user_id:int}/roles", response_model=SuccessResponse)
 def assign_user_roles_api(
     user_id: int,
     payload: UserRoleAssign,
@@ -111,7 +126,7 @@ def create_role_api(
     return create_role(db, payload)
 
 
-@router.put("/api/roles/{role_id}", response_model=RoleResponse)
+@router.put("/api/roles/{role_id:int}", response_model=RoleResponse)
 def update_role_api(
     role_id: int,
     payload: RoleUpdate,
@@ -121,7 +136,7 @@ def update_role_api(
     return update_role(db, role_id, payload)
 
 
-@router.delete("/api/roles/{role_id}", response_model=SuccessResponse)
+@router.delete("/api/roles/{role_id:int}", response_model=SuccessResponse)
 def delete_role_api(
     role_id: int,
     _: SysUser = Depends(require_roles("ADMIN")),
@@ -139,7 +154,7 @@ def menu_tree_api(
     return get_menu_tree(db)
 
 
-@router.put("/api/roles/{role_id}/menus", response_model=SuccessResponse)
+@router.put("/api/roles/{role_id:int}/menus", response_model=SuccessResponse)
 def assign_role_menus_api(
     role_id: int,
     payload: RoleMenuAssign,

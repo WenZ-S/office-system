@@ -19,19 +19,19 @@ def list_notices_api(
     notice_type: str | None = Query(default=None, alias="noticeType"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=10, alias="pageSize", ge=1, le=100),
-    _: SysUser = Depends(get_current_user),
+    current_user: SysUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> NoticeListResponse:
-    return get_notices(db, keyword, status_value, notice_type, page, page_size)
+    return get_notices(db, keyword, status_value, notice_type, page, page_size, current_user)
 
 
 @router.get("/{notice_id}", response_model=NoticeDetailResponse)
 def notice_detail_api(
     notice_id: int,
-    _: SysUser = Depends(get_current_user),
+    current_user: SysUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> NoticeDetailResponse:
-    return get_notice_detail(db, notice_id)
+    return get_notice_detail(db, notice_id, current_user)
 
 
 @router.post("", response_model=NoticeResponse)
@@ -69,5 +69,5 @@ def read_notice_api(
     current_user: SysUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> SuccessResponse:
-    read_notice(db, notice_id, current_user.employee_id)
+    read_notice(db, notice_id, current_user)
     return SuccessResponse()

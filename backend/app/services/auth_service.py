@@ -129,5 +129,8 @@ def change_password(db: Session, user: SysUser, old_password: str, new_password:
     if not verify_password(old_password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="旧密码错误")
 
-    user.password_hash = hash_password(new_password)
+    try:
+        user.password_hash = hash_password(new_password)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     db.commit()

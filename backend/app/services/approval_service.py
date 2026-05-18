@@ -6,7 +6,8 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models.entities import ApprovalInstance, ApprovalRecord, ApprovalTask, ApprovalType, OrgEmployee
+from app.deps import get_current_role_codes
+from app.models.entities import ApprovalInstance, ApprovalRecord, ApprovalTask, ApprovalType, OrgEmployee, SysUser
 from app.schemas.approval import (
     ApprovalDetailResponse,
     ApprovalListResponse,
@@ -269,10 +270,37 @@ def get_approval_todos(
     return ApprovalListResponse(approvalList=[_approval_response(row) for row in rows], total=total)
 
 
-def get_approval_detail(db: Session, approval_id: int) -> ApprovalDetailResponse:
+def _can_view_approval_detail(db: Session, approval: ApprovalInstance, current_user: SysUser) -> bool:
+    role_codes = get_current_role_codes(current_user, db)
+    if role_codes.intersection({"ADMIN", "HR_ADMIN", "FINANCE"}):
+        return True
+    if approval.applicant_id == current_user.employee_id:
+        return True
+
+    task_exists = db.scalar(
+        select(ApprovalTask.id).where(
+            ApprovalTask.instance_id == approval.id,
+            ApprovalTask.approver_id == current_user.employee_id,
+        )
+    )
+    if task_exists:
+        return True
+
+    record_exists = db.scalar(
+        select(ApprovalRecord.id).where(
+            ApprovalRecord.instance_id == approval.id,
+            ApprovalRecord.operator_id == current_user.employee_id,
+        )
+    )
+    return bool(record_exists)
+
+
+def get_approval_detail(db: Session, approval_id: int, current_user: SysUser) -> ApprovalDetailResponse:
     approval = db.get(ApprovalInstance, approval_id)
     if not approval or approval.deleted != 0:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="审批不存在")
+    if not _can_view_approval_detail(db, approval, current_user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权查看该审批")
 
     tasks = db.scalars(select(ApprovalTask).where(ApprovalTask.instance_id == approval_id).order_by(ApprovalTask.id)).all()
     records = db.scalars(

@@ -38,10 +38,10 @@ def list_files_api(
     keyword: str | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=10, alias="pageSize", ge=1, le=100),
-    _: SysUser = Depends(get_current_user),
+    current_user: SysUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> FileListResponse:
-    return get_files(db, folder_id, keyword, page, page_size)
+    return get_files(db, folder_id, keyword, page, page_size, current_user)
 
 
 @router.post("/upload", response_model=FileResponse)
@@ -57,10 +57,10 @@ def upload_file_api(
 @router.get("/{file_id}/download")
 def download_file_api(
     file_id: int,
-    _: SysUser = Depends(get_current_user),
+    current_user: SysUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DownloadResponse:
-    file_info = get_download_file(db, file_id)
+    file_info = get_download_file(db, file_id, current_user)
     filename = quote(file_info.file_name)
     return DownloadResponse(
         path=file_info.storage_path,
@@ -73,10 +73,10 @@ def download_file_api(
 @router.delete("/{file_id}", response_model=SuccessResponse)
 def delete_file_api(
     file_id: int,
-    _: SysUser = Depends(get_current_user),
+    current_user: SysUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> SuccessResponse:
-    delete_file(db, file_id)
+    delete_file(db, file_id, current_user)
     return SuccessResponse()
 
 
