@@ -2,6 +2,15 @@ __pycache__/
 *.py[cod]
 .venv/
 .env
+.env.*
+!.env.example
 node_modules/
 dist/
+.vite/
+coverage/
 *.log
+
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
